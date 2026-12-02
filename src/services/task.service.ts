@@ -85,7 +85,12 @@ export async function listTasks(userId: string, query: TaskQuery): Promise<Task[
   if (query.priority) where.priority = query.priority;
   if (query.tag) where.tags = { some: { tag: { name: query.tag.toLowerCase() } } };
   if (query.q) {
-    where.OR = [{ title: { contains: query.q } }, { notes: { contains: query.q } }];
+    // Case-insensitive, matching the client-side filter. SQLite was case-insensitive for
+    // LIKE by default; PostgreSQL is not, so the mode is set explicitly.
+    where.OR = [
+      { title: { contains: query.q, mode: "insensitive" } },
+      { notes: { contains: query.q, mode: "insensitive" } },
+    ];
   }
   if (query.noDue) {
     where.dueAt = null;

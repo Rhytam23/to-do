@@ -18,12 +18,22 @@ new folders, not rewrites.
 
 ## Quick start (Windows PowerShell)
 
+The app uses PostgreSQL (locally and on Vercel). Start a local Postgres first. Docker is the easiest way:
+
 ```powershell
-npm install
-Copy-Item .env.example .env
-npx prisma migrate dev     # creates prisma/dev.db and applies migrations
+docker run --name todo-pg -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=todo -p 5432:5432 -d postgres:16
+```
+
+Then:
+
+```powershell
+npm install                # also runs `prisma generate`
+Copy-Item .env.example .env   # DATABASE_URL already points at the Docker container above
+npx prisma migrate dev     # applies prisma/migrations to the local database
 npm run dev                # http://localhost:3000
 ```
+
+If you have an old `prisma/dev.db` from the SQLite version, delete it. The migration history was rewritten for PostgreSQL, so the old file cannot be migrated.
 
 Other scripts:
 
@@ -35,6 +45,48 @@ npm run db:studio # browse the database
 ```
 
 Password-reset emails are printed to the server console in development (`[mailer]` lines), because no email provider is configured.
+
+## Deploy to Vercel
+
+The app runs on Vercel's default Node.js runtime (Fluid Compute). It needs a hosted PostgreSQL database, because Vercel's filesystem is read-only and SQLite cannot be used there.
+
+### 1. Create a PostgreSQL database
+
+Use either option. Both work the same way for this app.
+
+- **Vercel Marketplace Postgres (Neon):** in the Vercel dashboard, open the project, go to **Storage** (or **Marketplace**), and add **Neon Postgres**. Copy its connection string. If the integration names it `POSTGRES_URL`, copy that value into `DATABASE_URL`.
+- **Supabase:** create a project, then copy the connection string from **Connect**. Use the pooler URL (port 6543) for `DATABASE_URL` and append `?pgbouncer=true`. Use the direct URL (port 5432) for migrations (step 3).
+
+### 2. Set the environment variables
+
+Add these in **Vercel → Project → Settings → Environment Variables**, for Production (and Preview if you want previews to work):
+
+| Variable | Example | Notes |
+|---|---|---|
+| `DATABASE_URL` | `postgresql://user:password@host/db?sslmode=require` | PostgreSQL connection string from step 1. Secret. |
+| `APP_URL` | `https://your-project.vercel.app` | Public URL of the deployment, no trailing slash. Used for Google redirects and links. |
+| `GOOGLE_CLIENT_ID` | `1234-abc.apps.googleusercontent.com` | Optional. Leave empty to hide Google sign-in. |
+| `GOOGLE_CLIENT_SECRET` | `GOCSPX-...` | Optional. Secret. Set together with `GOOGLE_CLIENT_ID`. |
+
+If you use Google sign-in, add this authorised redirect URI in the Google Cloud OAuth client: `<APP_URL>/api/auth/google/callback` (for example `https://your-project.vercel.app/api/auth/google/callback`). Preview deployments have other URLs, so Google sign-in works on the production URL only unless you add each preview URL too.
+
+### 3. Apply the database migrations
+
+Builds do not run migrations, so the database schema must be applied once, and again after any new migration. Run this from a terminal on your machine, with the production `DATABASE_URL` (use the direct URL if you use Supabase's pooler):
+
+```powershell
+$env:DATABASE_URL = "postgresql://user:password@host/db?sslmode=require"
+npx prisma migrate deploy
+Remove-Item Env:DATABASE_URL
+```
+
+Do not commit the connection string. `npx prisma migrate deploy` only applies migrations that are already in `prisma/migrations`, and it never deletes data.
+
+### 4. Deploy
+
+Push to the branch Vercel watches, or run `vercel --prod`. Then open `APP_URL`, sign up, and create a task. Check the `Runtime Logs` tab in Vercel if anything fails.
+
+Vercel's build runs `npm install` (which runs `prisma generate`) and then `npm run build`. Neither needs database access.
 
 ## Project structure
 
@@ -98,7 +150,8 @@ All errors use one shape: `{ "error": { "code", "message", "fields?" } }`. Codes
 
 ## Decisions I made (and why)
 
-- **Prisma + SQLite for local development, not Supabase.** No Supabase project credentials were available, and the brief allowed Prisma + SQLite. The schema uses only portable types, so moving to Postgres or Supabase means changing the datasource and running a migration.
+- **Prisma + PostgreSQL everywhere.** The first version used SQLite for local development. It cannot run on Vercel, whose filesystem is read-only, so the datasource is now PostgreSQL and the migration history was rewritten for it. The schema still avoids native enums and database-specific types, so the choice stays portable across any Postgres host.
+- **Case-insensitive search on PostgreSQL.** SQLite's `LIKE` ignored case, but PostgreSQL's does not. Title and notes search sets `mode: "insensitive"` explicitly, so search results do not change.
 - **Custom auth instead of a hosted auth service.** Passwords use bcrypt (cost 12). Sessions are random 256-bit tokens, stored hashed, in httpOnly cookies. Login runs a dummy hash compare for unknown emails to avoid timing leaks. Password reset returns the same message whether or not the account exists, and changing the password signs out all sessions.
 - **Google OAuth without an SDK.** It is the standard authorization-code flow with a state cookie. The button is shown as an error state when the env vars are missing.
 - **Soft delete for undo.** Deleted tasks keep a `deletedAt` timestamp and can be restored. There is no trash screen yet.
@@ -110,16 +163,15 @@ All errors use one shape: `{ "error": { "code", "message", "fields?" } }`. Codes
 
 ## Roadmap
 
-1. **Hosting:** switch the datasource to Postgres (Supabase or Vercel Postgres). SQLite does not work on Vercel's read-only filesystem.
-2. **Email:** implement `Mailer` with a provider (Resend, Postmark, SES). Reset links already flow through it.
-3. **Notifications:** implement the `Notifier` interface in `src/features/reminders/notifier.ts` with browser push (Web Push) or email. The server endpoint already returns due reminders once.
-4. **Trash view** for deleted tasks, and undo history beyond the toast.
-5. **Deeper subtasks**, and subtask dates. Only one nesting level is allowed today.
-6. **Realtime sync** across devices (Supabase Realtime or SSE).
-7. **Sharing and collaboration:** add a `ProjectMember` table and check membership in the services. The `userId` scoping pattern makes this a contained change.
-8. **Calendar sync** (ICS export, then Google Calendar).
-9. **Mobile:** the API is plain JSON, so a React Native or PWA client can reuse it. A PWA manifest is a quick win.
-10. **Natural-language dates for other locales** in the quick-add parser.
+1. **Email:** implement `Mailer` with a provider (Resend, Postmark, SES). Reset links already flow through it.
+2. **Notifications:** implement the `Notifier` interface in `src/features/reminders/notifier.ts` with browser push (Web Push) or email. The server endpoint already returns due reminders once.
+3. **Trash view** for deleted tasks, and undo history beyond the toast.
+4. **Deeper subtasks**, and subtask dates. Only one nesting level is allowed today.
+5. **Realtime sync** across devices (Supabase Realtime or SSE).
+6. **Sharing and collaboration:** add a `ProjectMember` table and check membership in the services. The `userId` scoping pattern makes this a contained change.
+7. **Calendar sync** (ICS export, then Google Calendar).
+8. **Mobile:** the API is plain JSON, so a React Native or PWA client can reuse it. A PWA manifest is a quick win.
+9. **Natural-language dates for other locales** in the quick-add parser.
 
 ## Known gaps
 
@@ -127,4 +179,5 @@ All errors use one shape: `{ "error": { "code", "message", "fields?" } }`. Codes
 - The sidebar tag chips are labels only. Filtering by tag is available in the filter bar.
 - Google sign-in is implemented but needs real OAuth credentials to test end to end.
 - Drag-and-drop is covered by the build and type checks, not by an automated browser test.
-- Deploying to Vercel needs the Postgres switch above; the current SQLite setup is local only.
+- Vercel deploys are off for this project until the steps in "Deploy to Vercel" are done.
+- Preview deployments cannot complete Google sign-in unless their URL is added to the Google OAuth client.
