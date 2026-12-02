@@ -1,0 +1,30 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+/**
+ * Optimistic gate: redirects based on whether a session cookie exists.
+ * It does NOT validate the session (that needs the database). Every protected page and
+ * API route re-checks the session on the server, so this is a UX redirect, not security.
+ */
+const SESSION_COOKIE = "todo_session";
+const PROTECTED_PREFIXES = ["/today", "/upcoming", "/all", "/completed", "/inbox", "/project"];
+const AUTH_PAGES = ["/login", "/signup", "/forgot-password", "/reset-password"];
+
+export function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const signedIn = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
+
+  const isProtected = PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  if (!signedIn && isProtected) {
+    const url = new URL("/login", request.url);
+    url.searchParams.set("next", `${pathname}${search}`);
+    return NextResponse.redirect(url);
+  }
+  if (signedIn && AUTH_PAGES.includes(pathname)) {
+    return NextResponse.redirect(new URL("/today", request.url));
+  }
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+};

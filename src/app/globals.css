@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Each semantic color is a CSS variable, so dark mode is one
+ * block of overrides and components never mention raw colors.
+ */
+:root {
+  --paper: #f3f5f2;      /* page background */
+  --paper-2: #e6ebe6;    /* hover and quiet fills */
+  --surface: #fbfcfb;    /* cards, inputs, sheets */
+  --ink: #16201c;        /* primary text */
+  --muted: #56645d;      /* secondary text, meta (5.6:1 on paper) */
+  --rule: #d6dfd9;       /* hairlines and borders */
+  --accent: #0d6b61;     /* the one accent: links, primary actions, focus */
+  --accent-hover: #0a5850;
+  --accent-soft: #d6ece6;
+  --on-accent: #ffffff;
+  --danger: #b3261e;
+}
+
+html.dark {
+  --paper: #0d1311;
+  --paper-2: #17201d;
+  --surface: #131b18;
+  --ink: #e6eee9;
+  --muted: #9aaaa2;      /* 7:1 on paper */
+  --rule: #2a3732;
+  --accent: #5ccdb9;
+  --accent-hover: #7ddccb;
+  --accent-soft: #15322d;
+  --on-accent: #04201b;
+  --danger: #ff8f80;
+}
+
+@theme {
+  --font-sans: var(--next-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--next-display), ui-serif, Georgia, "Times New Roman", serif;
+
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+
+  --animate-toast-in: toast-in 180ms ease-out;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes settle {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* The one orchestrated moment: the page heading and list settle in on load. */
+.settle { animation: settle 360ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

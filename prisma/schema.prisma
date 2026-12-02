@@ -1,0 +1,127 @@
+// Data model for the to-do app.
+// Portable on purpose: no SQLite-only types and no native enums. Enum-like fields are
+// strings validated by Zod (src/types/schemas.ts). Switching to Postgres/Supabase is a
+// datasource change plus a migration, not a rewrite.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String?
+  googleId     String?  @unique
+  createdAt    DateTime @default(now())
+
+  sessions    Session[]
+  resetTokens PasswordResetToken[]
+  projects    Project[]
+  tasks       Task[]
+  tags        Tag[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Project {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  color     String   @default("#6366f1")
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks     Task[]
+
+  @@index([userId, position])
+}
+
+model Task {
+  id           String    @id @default(cuid())
+  userId       String
+  projectId    String?   // null = Inbox
+  parentId     String?   // non-null = subtask
+  title        String
+  notes        String    @default("")
+  dueAt        DateTime?
+  dueHasTime   Boolean   @default(false)
+  priority     String    @default("medium") // low | medium | high
+  completedAt  DateTime?
+  position     Int       @default(0)
+  recurrence   String?   // daily | weekly | monthly | yearly
+  reminderAt   DateTime?
+  reminderSentAt DateTime?
+  deletedAt    DateTime? // soft delete, enables undo
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project   Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  parent    Task?          @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks  Task[]         @relation("Subtasks")
+  tags      TaskTag[]
+  checklist ChecklistItem[]
+
+  @@index([userId, deletedAt, completedAt])
+  @@index([userId, dueAt])
+  @@index([userId, projectId, position])
+  @@index([parentId])
+}
+
+model Tag {
+  id     String    @id @default(cuid())
+  userId String
+  name   String
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks  TaskTag[]
+
+  @@unique([userId, name])
+}
+
+model TaskTag {
+  taskId String
+  tagId  String
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, tagId])
+  @@index([tagId])
+}
+
+model ChecklistItem {
+  id       String  @id @default(cuid())
+  taskId   String
+  title    String
+  done     Boolean @default(false)
+  position Int     @default(0)
+  task     Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}

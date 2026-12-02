@@ -1,0 +1,393 @@
+"use client";
+
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Modal } from "@/components/ui/modal";
+import { TextArea, TextInput, Field } from "@/components/ui/field";
+import { btnDanger, btnGhost, btnPrimary, btnSecondary, inputClass } from "@/components/ui/styles";
+import { api, ApiError } from "@/lib/http";
+import { fromDateTimeInput, fromLocalParts, toDateInput, toDateTimeInput, toTimeInput } from "@/lib/dates";
+import { emitTasksChanged, useProjects } from "@/hooks/use-projects";
+import { useToast } from "@/components/ui/toast";
+import { RECURRENCE_LABELS } from "@/features/recurrence/recurrence";
+import { PRIORITIES, RECURRENCES, type ChecklistItem, type Priority, type Recurrence, type Task } from "@/types/task";
+import { taskCreateSchema } from "@/types/schemas";
+
+export interface EditorTarget {
+  /** Existing task to edit. Omit to create a new one. */
+  task?: Task;
+  /** Defaults for a new task (for example the current project or a due date from a view). */
+  defaults?: Partial<Pick<Task, "projectId" | "dueAt" | "dueHasTime" | "priority" | "parentId">>;
+}
+
+interface Props {
+  target: EditorTarget;
+  onClose: () => void;
+}
+
+interface Draft {
+  title: string;
+  notes: string;
+  date: string;
+  time: string;
+  priority: Priority;
+  projectId: string;
+  tags: string;
+  recurrence: Recurrence | "";
+  reminder: string;
+  checklist: ChecklistItem[];
+}
+
+function draftFrom(target: EditorTarget): Draft {
+  const t = target.task;
+  const d = target.defaults ?? {};
+  return {
+    title: t?.title ?? "",
+    notes: t?.notes ?? "",
+    date: toDateInput(t?.dueAt ?? d.dueAt ?? null),
+    time: t ? (t.dueHasTime ? toTimeInput(t.dueAt) : "") : d.dueHasTime ? toTimeInput(d.dueAt ?? null) : "",
+    priority: t?.priority ?? d.priority ?? "medium",
+    projectId: t?.projectId ?? d.projectId ?? "",
+    tags: t?.tags.join(", ") ?? "",
+    recurrence: t?.recurrence ?? "",
+    reminder: toDateTimeInput(t?.reminderAt ?? null),
+    checklist: t?.checklist ?? [],
+  };
+}
+
+/** Full task editor: every field from the brief, plus subtasks and checklist. */
+export function TaskEditor({ target, onClose }: Props) {
+  const { projects } = useProjects();
+  const toast = useToast();
+  const existing = target.task;
+  const [draft, setDraft] = useState<Draft>(() => draftFrom(target));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [subtasks, setSubtasks] = useState<Task["subtasks"]>(existing?.subtasks ?? []);
+  const [newSubtask, setNewSubtask] = useState("");
+  const [newChecklist, setNewChecklist] = useState("");
+
+  useEffect(() => setSubtasks(existing?.subtasks ?? []), [existing]);
+
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+
+  const tagPreview = useMemo(
+    () => [...new Set(draft.tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))],
+    [draft.tags],
+  );
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setErrors({});
+    const { dueAt, dueHasTime } = fromLocalParts(draft.date, draft.time);
+    const payload = {
+      title: draft.title,
+      notes: draft.notes,
+      projectId: draft.projectId || null,
+      dueAt,
+      dueHasTime,
+      priority: draft.priority,
+      recurrence: draft.recurrence || null,
+      reminderAt: fromDateTimeInput(draft.reminder),
+      tags: tagPreview,
+      checklist: draft.checklist.map((c) => ({ id: c.id, title: c.title, done: c.done })),
+    };
+
+    const parsed = taskCreateSchema.safeParse(payload);
+    if (!parsed.success) {
+      const fields: Record<string, string> = {};
+      for (const issue of parsed.error.issues) fields[String(issue.path[0] ?? "title")] ??= issue.message;
+      setErrors(fields);
+      return;
+    }
+
+    setSaving(true);
+    try {
+      if (existing) {
+        await api(`/api/tasks/${existing.id}`, { method: "PATCH", body: payload });
+        toast.show("Task saved");
+      } else {
+        await api("/api/tasks", {
+          method: "POST",
+          body: { ...payload, parentId: target.defaults?.parentId ?? null },
+        });
+        toast.show(target.defaults?.parentId ? "Subtask added" : "Task created");
+      }
+      emitTasksChanged();
+      onClose();
+    } catch (err) {
+      if (err instanceof ApiError && err.fields) setErrors(err.fields);
+      else toast.show(err instanceof Error ? err.message : "Could not save the task.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function addSubtask() {
+    const title = newSubtask.trim();
+    if (!existing || !title) return;
+    try {
+      await api("/api/tasks", { method: "POST", body: { title, parentId: existing.id, priority: "medium" } });
+      setNewSubtask("");
+      emitTasksChanged();
+      const refreshed = await api<{ task: Task }>(`/api/tasks/${existing.id}`);
+      setSubtasks(refreshed.task.subtasks);
+    } catch (err) {
+      toast.show((err as Error).message);
+    }
+  }
+
+  async function toggleSubtask(id: string, completed: boolean) {
+    setSubtasks((list) => list.map((s) => (s.id === id ? { ...s, completed } : s)));
+    try {
+      await api(`/api/tasks/${id}`, { method: "PATCH", body: { completed } });
+      emitTasksChanged();
+    } catch {
+      toast.show("Could not update the subtask.");
+      setSubtasks((list) => list.map((s) => (s.id === id ? { ...s, completed: !completed } : s)));
+    }
+  }
+
+  async function removeTask() {
+    if (!existing) return;
+    try {
+      await api(`/api/tasks/${existing.id}`, { method: "DELETE" });
+      emitTasksChanged();
+      toast.notify({
+        message: "Task deleted",
+        actionLabel: "Undo",
+        onAction: async () => {
+          await api(`/api/tasks/${existing.id}/restore`, { method: "POST" });
+          emitTasksChanged();
+        },
+      });
+      onClose();
+    } catch (err) {
+      toast.show((err as Error).message);
+    }
+  }
+
+  const title = existing ? "Edit task" : target.defaults?.parentId ? "New subtask" : "New task";
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={title}
+      widthClass="max-w-2xl"
+      footer={
+        <>
+          {existing ? (
+            <button type="button" onClick={removeTask} className={btnDanger}>
+              Delete
+            </button>
+          ) : (
+            <span />
+          )}
+          <div className="flex gap-2">
+            <button type="button" onClick={onClose} className={btnSecondary}>
+              Cancel
+            </button>
+            <button type="submit" form="task-form" disabled={saving} className={btnPrimary}>
+              {saving ? "Saving…" : existing ? "Save changes" : "Create task"}
+            </button>
+          </div>
+        </>
+      }
+    >
+      <form id="task-form" onSubmit={submit} noValidate className="space-y-5">
+        <TextInput
+          label="Title"
+          data-autofocus
+          value={draft.title}
+          onChange={(e) => set("title", e.target.value)}
+          error={errors.title}
+          placeholder="What needs doing?"
+          maxLength={200}
+        />
+
+        <TextArea
+          label="Notes"
+          value={draft.notes}
+          onChange={(e) => set("notes", e.target.value)}
+          error={errors.notes}
+          placeholder="Add details, links or context"
+        />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextInput
+            label="Due date"
+            type="date"
+            value={draft.date}
+            onChange={(e) => set("date", e.target.value)}
+            error={errors.dueAt}
+          />
+          <TextInput
+            label="Due time"
+            type="time"
+            value={draft.time}
+            onChange={(e) => set("time", e.target.value)}
+            hint={draft.date ? undefined : "Pick a date first"}
+          />
+        </div>
+
+        <Field label="Priority" error={errors.priority}>
+          {({ id }) => (
+            <div id={id} role="radiogroup" aria-label="Priority" className="flex gap-2">
+              {PRIORITIES.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.priority === p}
+                  onClick={() => set("priority", p)}
+                  className={`flex-1 rounded-lg border px-3 py-2 text-sm capitalize transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                    draft.priority === p
+                      ? "border-accent bg-accent-soft font-medium text-accent dark:bg-accent-soft/60 dark:text-accent"
+                      : "border-rule text-muted hover:bg-paper dark:border-rule dark:text-muted dark:hover:bg-paper-2"
+                  }`}
+                >
+                  <span className={`mr-2 inline-block h-2 w-2 rounded-full ${priorityDot(p)}`} aria-hidden="true" />
+                  {p}
+                </button>
+              ))}
+            </div>
+          )}
+        </Field>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="List">
+            {({ id }) => (
+              <select id={id} value={draft.projectId} onChange={(e) => set("projectId", e.target.value)} className={inputClass}>
+                <option value="">Inbox</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label="Repeats">
+            {({ id }) => (
+              <select
+                id={id}
+                value={draft.recurrence}
+                onChange={(e) => set("recurrence", e.target.value as Recurrence | "")}
+                className={inputClass}
+              >
+                <option value="">Does not repeat</option>
+                {RECURRENCES.map((r) => (
+                  <option key={r} value={r}>
+                    {RECURRENCE_LABELS[r]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextInput
+            label="Tags"
+            value={draft.tags}
+            onChange={(e) => set("tags", e.target.value)}
+            hint={tagPreview.length ? tagPreview.map((t) => `#${t}`).join("  ") : "Separate with commas"}
+            error={errors.tags}
+          />
+          <TextInput
+            label="Reminder"
+            type="datetime-local"
+            value={draft.reminder}
+            onChange={(e) => set("reminder", e.target.value)}
+            error={errors.reminderAt}
+          />
+        </div>
+
+        <fieldset className="space-y-2">
+          <legend className="mb-1.5 text-sm font-medium text-ink dark:text-muted">Checklist</legend>
+          {draft.checklist.map((item, i) => (
+            <div key={item.id ?? `new-${i}`} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={item.done}
+                aria-label={`Mark "${item.title}" done`}
+                onChange={(e) =>
+                  set(
+                    "checklist",
+                    draft.checklist.map((c, j) => (j === i ? { ...c, done: e.target.checked } : c)),
+                  )
+                }
+                className="h-4 w-4 accent-accent"
+              />
+              <span className={`flex-1 text-sm ${item.done ? "text-muted line-through" : "text-ink dark:text-ink"}`}>
+                {item.title}
+              </span>
+              <button
+                type="button"
+                aria-label={`Remove ${item.title}`}
+                onClick={() => set("checklist", draft.checklist.filter((_, j) => j !== i))}
+                className={btnGhost}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          <div className="flex gap-2">
+            <input
+              value={newChecklist}
+              onChange={(e) => setNewChecklist(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  const t = newChecklist.trim();
+                  if (t) set("checklist", [...draft.checklist, { id: undefined as unknown as string, title: t, done: false }]);
+                  setNewChecklist("");
+                }
+              }}
+              placeholder="Add an item and press Enter"
+              aria-label="New checklist item"
+              className={inputClass}
+            />
+          </div>
+          {errors.checklist && <p role="alert" className="text-xs text-danger">{errors.checklist}</p>}
+        </fieldset>
+
+        {existing && (
+          <fieldset className="space-y-2">
+            <legend className="mb-1.5 text-sm font-medium text-ink dark:text-muted">Subtasks</legend>
+            {subtasks.map((s) => (
+              <label key={s.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={s.completed}
+                  onChange={(e) => toggleSubtask(s.id, e.target.checked)}
+                  className="h-4 w-4 accent-accent"
+                />
+                <span className={s.completed ? "text-muted line-through" : "text-ink dark:text-ink"}>{s.title}</span>
+              </label>
+            ))}
+            <div className="flex gap-2">
+              <input
+                value={newSubtask}
+                onChange={(e) => setNewSubtask(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void addSubtask();
+                  }
+                }}
+                placeholder="Add a subtask and press Enter"
+                aria-label="New subtask"
+                className={inputClass}
+              />
+            </div>
+          </fieldset>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
+export function priorityDot(p: Priority): string {
+  return p === "high" ? "bg-danger" : p === "medium" ? "bg-amber-600" : "bg-muted";
+}
