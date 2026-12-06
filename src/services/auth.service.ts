@@ -55,8 +55,8 @@ export async function login(input: { email: string; password: string }): Promise
 export async function signInWithGoogle(profile: GoogleProfile): Promise<AuthUser> {
   const select = { id: true, email: true, name: true } as const;
 
-  const byGoogle = await prisma.user.findUnique({ where: { googleId: profile.sub }, select });
-  if (byGoogle) return byGoogle;
+  const byGoogle = await prisma.user.findUnique({ where: { googleId: profile.sub }, select: { id: true } });
+  if (byGoogle) return storeGoogleProfile(byGoogle.id, profile, {});
 
   const byEmail = await prisma.user.findUnique({ where: { email: profile.email }, select: { id: true } });
   if (byEmail) {
@@ -64,12 +64,30 @@ export async function signInWithGoogle(profile: GoogleProfile): Promise<AuthUser
     if (!profile.emailVerified) {
       throw errors.conflict("Verify your Google email address, or log in with your password.");
     }
-    return prisma.user.update({ where: { id: byEmail.id }, data: { googleId: profile.sub }, select });
+    return storeGoogleProfile(byEmail.id, profile, { googleId: profile.sub });
   }
 
   return prisma.user.create({
-    data: { email: profile.email, name: profile.name, googleId: profile.sub },
+    data: { email: profile.email, name: profile.name, googleId: profile.sub, avatarUrl: profile.avatarUrl },
     select,
+  });
+}
+
+/**
+ * Keeps the Google photo current on every Google sign-in. The name is taken from Google only when
+ * the account has no name yet, so a name the user typed in settings is never overwritten.
+ */
+async function storeGoogleProfile(
+  userId: string,
+  profile: GoogleProfile,
+  extra: { googleId?: string },
+): Promise<AuthUser> {
+  const current = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+  const fillName = !current?.name?.trim() && profile.name ? { name: profile.name } : {};
+  return prisma.user.update({
+    where: { id: userId },
+    data: { ...extra, ...fillName, avatarUrl: profile.avatarUrl },
+    select: { id: true, email: true, name: true },
   });
 }
 
