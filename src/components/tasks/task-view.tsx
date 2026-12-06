@@ -1,61 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useTasks } from "@/hooks/use-tasks";
 import { useProjects } from "@/hooks/use-projects";
+import { useCategories } from "@/hooks/use-categories";
 import { useEditor } from "./editor-context";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TaskListSkeleton } from "@/components/ui/skeleton";
 import { btnPrimary, inputClass } from "@/components/ui/styles";
-import { endOfDay, startOfDay, viewToQuery, VIEW_TITLES } from "@/features/tasks/views";
+import { VIEW_TITLES } from "@/features/tasks/views";
+import { buildQuery, EMPTY_FILTERS, type Filters } from "@/features/tasks/query";
+import { groupTodayTasks, groupUpcomingTasks } from "@/features/tasks/group";
 import { QuickAdd } from "./quick-add";
 import { TaskList } from "./task-list";
-import type { Task, TaskQuery, TaskSort, ViewKey, Priority } from "@/types/task";
-
-export interface Filters {
-  q: string;
-  priority: Priority | "";
-  tag: string;
-  due: "any" | "overdue" | "today" | "next7" | "none";
-  sort: TaskSort | "";
-}
-
-const EMPTY_FILTERS: Filters = { q: "", priority: "", tag: "", due: "any", sort: "" };
-
-const EMPTY_COPY: Record<string, { title: string; description: string }> = {
-  today: { title: "Nothing due today", description: "Enjoy the quiet, or plan ahead in Upcoming." },
-  upcoming: { title: "Nothing scheduled", description: "Give a task a due date and it will show up here." },
-  all: { title: "No tasks yet", description: "Type above or press Q to add your first task." },
-  completed: { title: "Nothing completed yet", description: "Finished tasks collect here." },
-  inbox: { title: "Inbox is empty", description: "Tasks without a list land here." },
-  list: { title: "This list is empty", description: "Add a task above to get started." },
-};
-
-/** Applies the sidebar view and the on-screen filters to one base query. */
-export function buildQuery(view: ViewKey, f: Filters, now: Date): TaskQuery {
-  const q: TaskQuery = { ...viewToQuery(view, now) };
-  if (f.q.trim()) q.q = f.q.trim();
-  if (f.priority) q.priority = f.priority;
-  if (f.tag) q.tag = f.tag;
-  if (f.sort) q.sort = f.sort;
-  if (f.due !== "any") {
-    delete q.dueFrom;
-    delete q.dueTo;
-    delete q.noDue;
-    if (f.due === "overdue") q.dueTo = new Date(startOfDay(now).getTime() - 1).toISOString();
-    if (f.due === "today") {
-      q.dueFrom = startOfDay(now).toISOString();
-      q.dueTo = endOfDay(now).toISOString();
-    }
-    if (f.due === "next7") {
-      q.dueFrom = startOfDay(now).toISOString();
-      q.dueTo = endOfDay(new Date(now.getTime() + 7 * 86_400_000)).toISOString();
-    }
-    if (f.due === "none") q.noDue = true;
-  }
-  return q;
-}
+import type { Task, TaskSort, ViewKey, Priority } from "@/types/task";
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -66,6 +26,25 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
+const EMPTY_COPY: Record<string, { title: string; description: string }> = {
+  today: { title: "Nothing due today", description: "Enjoy the quiet, or plan ahead in Upcoming." },
+  upcoming: { title: "Nothing scheduled", description: "Give a task a due date and it will show up here." },
+  all: { title: "No tasks yet", description: "Type above or press Q to add your first task." },
+  completed: { title: "Nothing completed yet", description: "Finished tasks collect here." },
+  inbox: { title: "Inbox is empty", description: "Tasks without a list land here." },
+  archived: { title: "Nothing archived", description: "Archive a task from its editor to tuck it away. Restore it from here any time." },
+  list: { title: "This list is empty", description: "Add a task above to get started." },
+};
+
+/** Removes ?tag= from the address bar without a navigation, keeping any other parameters. */
+function removeTagFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has("tag")) return;
+  params.delete("tag");
+  const qs = params.toString();
+  window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+}
+
 interface Props {
   view: ViewKey;
   /** Used for the page heading when the view is a project. */
@@ -74,8 +53,33 @@ interface Props {
   projectId?: string | null;
 }
 
-export function TaskView({ view, title, projectId = null }: Props) {
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+/**
+ * Entry point for every task view. Reads ?tag= from the URL, so sidebar tag chips can link to
+ * /all?tag=name. The Suspense boundary is required because useSearchParams is read during render.
+ */
+export function TaskView(props: Props) {
+  return (
+    <Suspense fallback={<TaskListSkeleton />}>
+      <TaskViewFromUrl {...props} />
+    </Suspense>
+  );
+}
+
+function TaskViewFromUrl(props: Props) {
+  const searchParams = useSearchParams();
+  const urlTag = searchParams.get("tag")?.trim() || null;
+  return <TaskViewBody {...props} urlTag={urlTag} />;
+}
+
+function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTag: string | null }) {
+  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY_FILTERS, tag: urlTag ?? "" }));
+  const [seenTag, setSeenTag] = useState<string | null>(urlTag);
+  if (urlTag !== seenTag) {
+    // The URL's tag changed while this view stayed mounted (another sidebar chip was clicked).
+    setSeenTag(urlTag);
+    setFilters((f) => ({ ...f, tag: urlTag ?? "" }));
+  }
+
   const debouncedQ = useDebounced(filters.q, 250);
   const [now] = useState(() => new Date());
   const query = useMemo(
@@ -84,14 +88,34 @@ export function TaskView({ view, title, projectId = null }: Props) {
   );
   const { tasks, error, loading, update, reorder, reload } = useTasks(query);
   const { projects, tags } = useProjects();
+  const { categories } = useCategories();
   const { openEditor } = useEditor();
   const toast = useToast();
 
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
   const heading = title ?? (view in VIEW_TITLES ? VIEW_TITLES[view as keyof typeof VIEW_TITLES] : "List");
-  const filtersActive = Boolean(filters.q || filters.priority || filters.tag || filters.due !== "any");
+  const isArchived = view === "archived";
+  const filtersActive = Boolean(
+    filters.q || filters.priority || filters.tag || filters.categoryId || filters.due !== "any",
+  );
   const reorderable = query.sort === "manual" && query.status === "open" && !filtersActive;
+  // Drag-and-drop needs one flat list, so the Today and Upcoming groups only show when not reordering.
+  const grouped = !reorderable && (view === "today" || view === "upcoming");
+  const groups = useMemo(() => {
+    if (!tasks || !grouped) return [];
+    return view === "today" ? groupTodayTasks(tasks, now) : groupUpcomingTasks(tasks, now);
+  }, [tasks, grouped, view, now]);
   const copy = EMPTY_COPY[view] ?? EMPTY_COPY.list;
+
+  function clearTagFilter() {
+    setFilters((f) => ({ ...f, tag: "" }));
+    removeTagFromUrl();
+  }
+
+  function clearAllFilters() {
+    setFilters(EMPTY_FILTERS);
+    removeTagFromUrl();
+  }
 
   async function toggle(task: Task) {
     const completing = !task.completed;
@@ -134,6 +158,14 @@ export function TaskView({ view, title, projectId = null }: Props) {
     { value: "title", label: "Title" },
   ];
 
+  const listProps = {
+    projectNameById: projectNames,
+    showProjectNames: view !== "inbox" && !view.startsWith("project:"),
+    onToggle: toggle,
+    onOpen: (t: Task) => openEditor({ task: t }),
+    onReorder: handleReorder,
+  };
+
   return (
     <div className="settle mx-auto w-full max-w-3xl space-y-5">
       <header className="flex items-end justify-between gap-4">
@@ -145,12 +177,14 @@ export function TaskView({ view, title, projectId = null }: Props) {
             </p>
           )}
         </div>
-        <button type="button" className={btnPrimary} onClick={() => openEditor({ defaults: { projectId } })}>
-          New task
-        </button>
+        {!isArchived && (
+          <button type="button" className={btnPrimary} onClick={() => openEditor({ defaults: { projectId } })}>
+            New task
+          </button>
+        )}
       </header>
 
-      {view !== "completed" && <QuickAdd projectId={projectId} />}
+      {view !== "completed" && !isArchived && <QuickAdd projectId={projectId} />}
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter and sort">
         <input
@@ -175,6 +209,14 @@ export function TaskView({ view, title, projectId = null }: Props) {
             <option key={t.name} value={t.name}>#{t.name}</option>
           ))}
         </select>
+        {categories && categories.length > 0 && (
+          <select aria-label="Filter by category" value={filters.categoryId} onChange={(e) => setFilters((f) => ({ ...f, categoryId: e.target.value }))} className={`${inputClass} !w-auto`}>
+            <option value="">Any category</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        )}
         <select aria-label="Filter by due date" value={filters.due} onChange={(e) => setFilters((f) => ({ ...f, due: e.target.value as Filters["due"] }))} className={`${inputClass} !w-auto`}>
           <option value="any">Any date</option>
           <option value="overdue">Overdue</option>
@@ -187,8 +229,21 @@ export function TaskView({ view, title, projectId = null }: Props) {
             <option key={o.value} value={o.value}>Sort: {o.label}</option>
           ))}
         </select>
+        {filters.tag && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft py-1 pl-3 pr-1 text-sm text-accent dark:bg-accent-soft/60 dark:text-accent">
+            #{filters.tag}
+            <button
+              type="button"
+              onClick={clearTagFilter}
+              aria-label={`Clear tag filter #${filters.tag}`}
+              className="rounded-full px-1.5 text-accent hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              ✕
+            </button>
+          </span>
+        )}
         {filtersActive && (
-          <button type="button" className="text-sm text-accent hover:underline dark:text-accent" onClick={() => setFilters(EMPTY_FILTERS)}>
+          <button type="button" className="text-sm text-accent hover:underline dark:text-accent" onClick={clearAllFilters}>
             Clear filters
           </button>
         )}
@@ -210,21 +265,39 @@ export function TaskView({ view, title, projectId = null }: Props) {
           <EmptyState
             title={copy.title}
             description={copy.description}
-            action={view !== "completed" ? <button type="button" className={btnPrimary} onClick={() => openEditor({ defaults: { projectId } })}>Create a task</button> : undefined}
+            action={
+              view !== "completed" && !isArchived ? (
+                <button type="button" className={btnPrimary} onClick={() => openEditor({ defaults: { projectId } })}>Create a task</button>
+              ) : undefined
+            }
           />
         )
       )}
 
-      {tasks && tasks.length > 0 && (
-        <TaskList
-          tasks={tasks}
-          reorderable={reorderable}
-          projectNameById={projectNames}
-          showProjectNames={view !== "inbox" && !view.startsWith("project:")}
-          onToggle={toggle}
-          onOpen={(t) => openEditor({ task: t })}
-          onReorder={handleReorder}
-        />
+      {tasks && tasks.length > 0 && !grouped && (
+        <TaskList tasks={tasks} reorderable={reorderable} {...listProps} />
+      )}
+
+      {tasks && tasks.length > 0 && grouped && (
+        <div className="space-y-6">
+          {groups.map((group) => {
+            const headingId = `${view}-group-${group.key}`;
+            return (
+              <section key={group.key} aria-labelledby={headingId}>
+                <h2
+                  id={headingId}
+                  className={`mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide ${
+                    group.key === "overdue" ? "text-danger dark:text-danger" : "text-muted dark:text-muted"
+                  }`}
+                >
+                  {group.title}
+                  <span className="font-normal normal-case tracking-normal">{group.tasks.length}</span>
+                </h2>
+                <TaskList tasks={group.tasks} reorderable={false} {...listProps} />
+              </section>
+            );
+          })}
+        </div>
       )}
     </div>
   );
