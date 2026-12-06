@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { errors } from "@/lib/errors";
 import { nextOccurrence } from "@/features/recurrence/recurrence";
 import { sortTasks } from "@/features/tasks/query";
+import { completionLabel, resolveCompletion } from "@/features/tasks/completion";
 import type { Task, TaskQuery } from "@/types/task";
 import type { TaskCreateInput, TaskUpdateInput } from "@/types/schemas";
 
@@ -13,6 +14,7 @@ import type { TaskCreateInput, TaskUpdateInput } from "@/types/schemas";
  */
 
 const taskInclude = {
+  category: { select: { id: true, name: true, color: true } },
   tags: { include: { tag: { select: { name: true } } } },
   checklist: { orderBy: { position: "asc" as const } },
   subtasks: {
@@ -36,6 +38,12 @@ export function toTask(row: TaskRow): Task {
     priority: row.priority as Task["priority"],
     completed: row.completedAt !== null,
     completedAt: row.completedAt?.toISOString() ?? null,
+    completionLabel: completionLabel(row.completedAt, row.dueAt, row.dueHasTime),
+    progress: row.progress,
+    archived: row.archivedAt !== null,
+    category: row.category ? { id: row.category.id, name: row.category.name, color: row.category.color } : null,
+    teamId: row.teamId,
+    assigneeId: row.assigneeId,
     position: row.position,
     recurrence: (row.recurrence as Task["recurrence"]) ?? null,
     reminderAt: row.reminderAt?.toISOString() ?? null,
@@ -58,9 +66,21 @@ async function assertOwnedProject(userId: string, projectId: string | null | und
   if (!project) throw errors.notFound("Project");
 }
 
+async function assertOwnedCategory(userId: string, categoryId: string | null | undefined) {
+  if (!categoryId) return;
+  const category = await prisma.category.findFirst({ where: { id: categoryId, userId }, select: { id: true } });
+  if (!category) throw errors.notFound("Category");
+}
+
+/*
+ * Personal tasks only: teamId must be null. Team tasks are read and written only through
+ * the team service, which checks membership on the server.
+ */
+const PERSONAL = { teamId: null } as const;
+
 async function findOwnedTask(userId: string, id: string, includeDeleted = false) {
   const row = await prisma.task.findFirst({
-    where: { id, userId, ...(includeDeleted ? {} : { deletedAt: null }) },
+    where: { id, userId, ...PERSONAL, ...(includeDeleted ? {} : { deletedAt: null }) },
   });
   if (!row) throw errors.notFound("Task");
   return row;
@@ -68,7 +88,7 @@ async function findOwnedTask(userId: string, id: string, includeDeleted = false)
 
 async function nextPosition(userId: string, parentId: string | null): Promise<number> {
   const agg = await prisma.task.aggregate({
-    where: { userId, parentId, deletedAt: null },
+    where: { userId, ...PERSONAL, parentId, deletedAt: null },
     _max: { position: true },
   });
   return (agg._max.position ?? -1) + 1;
@@ -76,7 +96,15 @@ async function nextPosition(userId: string, parentId: string | null): Promise<nu
 
 /** Lists top-level tasks (subtasks are returned inside their parent). */
 export async function listTasks(userId: string, query: TaskQuery): Promise<Task[]> {
-  const where: Prisma.TaskWhereInput = { userId, deletedAt: null, parentId: null };
+  // Archived tasks are hidden from every view except the Archived view.
+  const where: Prisma.TaskWhereInput = {
+    userId,
+    ...PERSONAL,
+    deletedAt: null,
+    parentId: null,
+    archivedAt: query.archived ? { not: null } : null,
+  };
+  if (query.categoryId) where.categoryId = query.categoryId;
 
   if (query.status === "completed") where.completedAt = { not: null };
   if (query.status === "open") where.completedAt = null;
@@ -112,7 +140,7 @@ export async function listTasks(userId: string, query: TaskQuery): Promise<Task[
 
 export async function getTask(userId: string, id: string): Promise<Task> {
   const row = await prisma.task.findFirst({
-    where: { id, userId, deletedAt: null },
+    where: { id, userId, ...PERSONAL, deletedAt: null },
     include: taskInclude,
   });
   if (!row) throw errors.notFound("Task");
@@ -121,6 +149,7 @@ export async function getTask(userId: string, id: string): Promise<Task> {
 
 export async function createTask(userId: string, input: TaskCreateInput): Promise<Task> {
   await assertOwnedProject(userId, input.projectId);
+  await assertOwnedCategory(userId, input.categoryId);
 
   let projectId = input.projectId ?? null;
   if (input.parentId) {
@@ -150,6 +179,7 @@ export async function createTask(userId: string, input: TaskCreateInput): Promis
         title: input.title,
         notes: input.notes ?? "",
         projectId,
+        categoryId: input.categoryId ?? null,
         parentId: input.parentId ?? null,
         dueAt: input.dueAt ? new Date(input.dueAt) : null,
         dueHasTime: input.dueHasTime ?? false,
@@ -172,11 +202,14 @@ export async function createTask(userId: string, input: TaskCreateInput): Promis
 export async function updateTask(userId: string, id: string, input: TaskUpdateInput): Promise<Task> {
   const existing = await findOwnedTask(userId, id);
   if (input.projectId !== undefined) await assertOwnedProject(userId, input.projectId);
+  if (input.categoryId !== undefined) await assertOwnedCategory(userId, input.categoryId);
 
+  const now = new Date();
   const data: Prisma.TaskUncheckedUpdateInput = {};
   if (input.title !== undefined) data.title = input.title;
   if (input.notes !== undefined) data.notes = input.notes ?? "";
   if (input.projectId !== undefined) data.projectId = input.projectId;
+  if (input.categoryId !== undefined) data.categoryId = input.categoryId;
   if (input.dueAt !== undefined) data.dueAt = input.dueAt ? new Date(input.dueAt) : null;
   if (input.dueHasTime !== undefined) data.dueHasTime = input.dueHasTime;
   if (input.priority !== undefined) data.priority = input.priority;
@@ -185,26 +218,30 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
     data.reminderAt = input.reminderAt ? new Date(input.reminderAt) : null;
     data.reminderSentAt = null; // a new reminder time should fire again
   }
+  if (input.archived !== undefined) data.archivedAt = input.archived ? now : null;
 
-  // Completion, with recurrence: completing a recurring task rolls it forward to the next occurrence.
+  // Progress and completion. Progress 100 completes; reopening caps progress at 99.
+  const state = resolveCompletion(
+    { progress: existing.progress, completedAt: existing.completedAt },
+    { progress: input.progress, completed: input.completed },
+    now,
+  );
+
+  // Recurring tasks roll forward to the next occurrence instead of completing.
   let rolledForward = false;
-  if (input.completed !== undefined) {
-    if (input.completed && existing.completedAt === null) {
-      if (existing.recurrence && existing.dueAt) {
-        const rule = existing.recurrence as Parameters<typeof nextOccurrence>[1];
-        const next = nextOccurrence(existing.dueAt, rule);
-        const delta = next.getTime() - existing.dueAt.getTime();
-        data.dueAt = next;
-        data.completedAt = null;
-        data.reminderSentAt = null;
-        if (existing.reminderAt) data.reminderAt = new Date(existing.reminderAt.getTime() + delta);
-        rolledForward = true;
-      } else {
-        data.completedAt = new Date();
-      }
-    } else if (!input.completed) {
-      data.completedAt = null;
-    }
+  if (state.completes && existing.recurrence && existing.dueAt) {
+    const rule = existing.recurrence as Parameters<typeof nextOccurrence>[1];
+    const next = nextOccurrence(existing.dueAt, rule);
+    const delta = next.getTime() - existing.dueAt.getTime();
+    data.dueAt = next;
+    data.completedAt = null;
+    data.progress = 0;
+    data.reminderSentAt = null;
+    if (existing.reminderAt) data.reminderAt = new Date(existing.reminderAt.getTime() + delta);
+    rolledForward = true;
+  } else if (input.progress !== undefined || input.completed !== undefined) {
+    data.completedAt = state.completedAt;
+    data.progress = state.progress;
   }
 
   await prisma.$transaction(async (tx) => {
@@ -266,7 +303,9 @@ export async function restoreTask(userId: string, id: string): Promise<Task> {
 /** Saves a manual order. `ids` must be the user's own open top-level tasks in their new order. */
 export async function reorderTasks(userId: string, ids: string[]): Promise<void> {
   const unique = [...new Set(ids)];
-  const owned = await prisma.task.count({ where: { userId, deletedAt: null, id: { in: unique } } });
+  const owned = await prisma.task.count({
+    where: { userId, ...PERSONAL, deletedAt: null, archivedAt: null, parentId: null, id: { in: unique } },
+  });
   if (owned !== unique.length) throw errors.validation("Some tasks could not be reordered.");
   await prisma.$transaction(
     unique.map((id, index) => prisma.task.update({ where: { id }, data: { position: index } })),
@@ -281,7 +320,9 @@ export async function claimDueReminders(userId: string, now: Date = new Date()):
   const rows = await prisma.task.findMany({
     where: {
       userId,
+      ...PERSONAL,
       deletedAt: null,
+      archivedAt: null,
       completedAt: null,
       reminderAt: { lte: now },
       reminderSentAt: null,
@@ -296,4 +337,69 @@ export async function claimDueReminders(userId: string, now: Date = new Date()):
     });
   }
   return rows.map(toTask);
+}
+
+/* ----- Dashboard queries. The client sends its own clock (see clientTimeSchema). ----- */
+
+export interface ClientTime {
+  now: Date;
+  /** Start of the client's local day. */
+  dayStart: Date;
+  /** Start of the client's next local day. */
+  dayEnd: Date;
+}
+
+const LIVE: Prisma.TaskWhereInput = { ...PERSONAL, deletedAt: null, archivedAt: null, parentId: null, completedAt: null };
+
+/** Open tasks that are overdue for this user's clock. See isOverdue for the rule. */
+export async function listNeedsAttention(userId: string, time: ClientTime, take = 100): Promise<{ total: number; tasks: Task[] }> {
+  const where: Prisma.TaskWhereInput = {
+    ...LIVE,
+    userId,
+    dueAt: { not: null },
+    OR: [
+      { dueHasTime: true, dueAt: { lt: time.now } },
+      { dueHasTime: false, dueAt: { lt: time.dayStart } },
+    ],
+  };
+  const [total, rows] = await Promise.all([
+    prisma.task.count({ where }),
+    prisma.task.findMany({ where, include: taskInclude, orderBy: [{ dueAt: "asc" }, { position: "asc" }], take }),
+  ]);
+  // The where clause is the overdue rule (see isOverdue in features/tasks/completion.ts).
+  return { total, tasks: rows.map(toTask) };
+}
+
+/** Open tasks due today (local day) and later, plus tasks completed in the last 7 days. */
+export async function getHomeSummary(userId: string, time: ClientTime) {
+  const owned = { ...LIVE, userId };
+  const todayWhere: Prisma.TaskWhereInput = { ...owned, dueAt: { gte: time.dayStart, lt: time.dayEnd } };
+  const upcomingWhere: Prisma.TaskWhereInput = { ...owned, dueAt: { gte: time.dayEnd } };
+  const sevenDaysAgo = new Date(time.now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const completedWhere: Prisma.TaskWhereInput = {
+    userId,
+    ...PERSONAL,
+    deletedAt: null,
+    archivedAt: null,
+    parentId: null,
+    completedAt: { gte: sevenDaysAgo },
+  };
+  const attention = listNeedsAttention(userId, time, 3);
+
+  const [todayTotal, todayRows, upcomingTotal, upcomingRows, completedTotal, completedRows, needs] = await Promise.all([
+    prisma.task.count({ where: todayWhere }),
+    prisma.task.findMany({ where: todayWhere, include: taskInclude, orderBy: [{ dueAt: "asc" }, { position: "asc" }], take: 5 }),
+    prisma.task.count({ where: upcomingWhere }),
+    prisma.task.findMany({ where: upcomingWhere, include: taskInclude, orderBy: [{ dueAt: "asc" }, { position: "asc" }], take: 3 }),
+    prisma.task.count({ where: completedWhere }),
+    prisma.task.findMany({ where: completedWhere, include: taskInclude, orderBy: { completedAt: "desc" }, take: 3 }),
+    attention,
+  ]);
+
+  return {
+    today: { total: todayTotal, tasks: todayRows.map(toTask) },
+    needsAttention: { total: needs.total, tasks: needs.tasks.slice(0, 3) },
+    upcoming: { total: upcomingTotal, tasks: upcomingRows.map(toTask) },
+    recentlyCompleted: { total: completedTotal, tasks: completedRows.map(toTask) },
+  };
 }

@@ -17,11 +17,14 @@ import type { Project } from "@/types/project";
 
 const COLLAPSED_KEY = "todo-sidebar-collapsed";
 const VIEWS = [
+  { href: "/home", label: "Home", icon: "⌂" },
+  { href: "/needs-attention", label: "Needs attention", icon: "!" },
   { href: "/today", label: "Today", icon: "☀" },
   { href: "/upcoming", label: "Upcoming", icon: "▦" },
   { href: "/all", label: "All tasks", icon: "≡" },
   { href: "/completed", label: "Completed", icon: "✓" },
   { href: "/inbox", label: "Inbox", icon: "◻" },
+  { href: "/archived", label: "Archived", icon: "▣" },
 ];
 
 export function AppShell({ user, children }: { user: { email: string; name: string | null }; children: ReactNode }) {

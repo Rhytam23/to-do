@@ -6,7 +6,20 @@ import { NextResponse, type NextRequest } from "next/server";
  * API route re-checks the session on the server, so this is a UX redirect, not security.
  */
 const SESSION_COOKIE = "todo_session";
-const PROTECTED_PREFIXES = ["/today", "/upcoming", "/all", "/completed", "/inbox", "/project"];
+const PROTECTED_PREFIXES = [
+  "/home",
+  "/needs-attention",
+  "/today",
+  "/upcoming",
+  "/all",
+  "/completed",
+  "/inbox",
+  "/archived",
+  "/project",
+  "/teams",
+  "/calendar",
+  "/analytics",
+];
 const AUTH_PAGES = ["/login", "/signup", "/forgot-password", "/reset-password"];
 
 export function proxy(request: NextRequest) {
@@ -20,7 +33,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
   if (signedIn && AUTH_PAGES.includes(pathname)) {
-    return NextResponse.redirect(new URL("/today", request.url));
+    return NextResponse.redirect(new URL("/home", request.url));
   }
   return NextResponse.next();
 }

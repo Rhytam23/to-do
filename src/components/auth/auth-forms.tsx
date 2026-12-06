@@ -81,7 +81,7 @@ export function LoginForm() {
     try {
       await api("/api/auth/login", { method: "POST", body: parsed.data });
       const next = params.get("next");
-      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/today");
+      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/home");
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.fields) setErrors(err.fields);
@@ -134,7 +134,7 @@ export function SignupForm() {
     setBusy(true);
     try {
       await api("/api/auth/signup", { method: "POST", body: parsed.data });
-      router.replace("/today");
+      router.replace("/home");
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.fields) setErrors(err.fields);

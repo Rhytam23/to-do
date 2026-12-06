@@ -6,6 +6,7 @@ export const VIEW_TITLES = {
   all: "All tasks",
   completed: "Completed",
   inbox: "Inbox",
+  archived: "Archived",
 } as const;
 
 export function startOfDay(d: Date): Date {
@@ -38,6 +39,8 @@ export function viewToQuery(view: ViewKey, now: Date = new Date()): TaskQuery {
       return { status: "completed", sort: "created" };
     case "inbox":
       return { status: "open", projectId: "none", sort: "manual" };
+    case "archived":
+      return { archived: true, sort: "created" };
   }
   return { status: "open", sort: "manual" };
 }

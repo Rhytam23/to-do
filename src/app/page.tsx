@@ -9,10 +9,10 @@ export const metadata: Metadata = {
   description: "A fast, minimal task manager. Type a task the way you'd say it, and see today at a glance.",
 };
 
-/** Public landing page. Signed-in users go straight to their tasks. */
+/** Public landing page. Signed-in users go straight to their home dashboard. */
 export default async function Home() {
   const user = await getCurrentUser();
-  if (user) redirect("/today");
+  if (user) redirect("/home");
 
   return (
     <div className="flex min-h-dvh flex-col">
