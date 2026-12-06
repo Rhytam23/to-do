@@ -1,14 +1,13 @@
 "use client";
 
-/**
- * Categories section of the settings dialog. The categories slice owns CategoryManager.
- *
- * Until that component is merged this renders nothing. AFTER MERGE, replace the body with:
- *
- *   import { CategoryManager } from "@/components/categories/category-manager";
- *   import { SettingsSection } from "./settings-section";
- *   return <SettingsSection title="Categories"><CategoryManager /></SettingsSection>;
- */
+import { CategoryManager } from "@/components/categories/category-manager";
+import { SettingsSection } from "./settings-section";
+
+/** Categories section of the settings dialog: create, rename, recolour and delete categories. */
 export function CategoriesSection() {
-  return null;
+  return (
+    <SettingsSection title="Categories">
+      <CategoryManager />
+    </SettingsSection>
+  );
 }

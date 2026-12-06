@@ -19,6 +19,7 @@ const PROTECTED_PREFIXES = [
   "/teams",
   "/calendar",
   "/analytics",
+  "/import",
 ];
 const AUTH_PAGES = ["/login", "/signup", "/forgot-password", "/reset-password"];
 

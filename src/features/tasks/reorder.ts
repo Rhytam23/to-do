@@ -63,3 +63,18 @@ export function applyVisibleOrder(fullIds: readonly string[], visibleIdsAfter: r
   });
   return result;
 }
+
+/**
+ * Keeps each reordered task in the position slots it already occupies, in its new order.
+ * Works for a filtered view: tasks not in `orderedIds` keep their positions, so they cannot
+ * be pushed up or down by a reorder of a subset.
+ * `currentPositions` must hold a position for every id in `orderedIds`.
+ */
+export function slotPositionsFor(
+  orderedIds: readonly string[],
+  currentPositions: ReadonlyMap<string, number>,
+): PositionUpdate[] {
+  const ids = uniqueIds(orderedIds);
+  const slots = ids.map((id) => currentPositions.get(id) ?? 0).sort((a, b) => a - b);
+  return ids.map((id, i) => ({ id, position: slots[i] }));
+}

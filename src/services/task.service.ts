@@ -4,6 +4,7 @@ import { errors } from "@/lib/errors";
 import { nextOccurrence } from "@/features/recurrence/recurrence";
 import { sortTasks } from "@/features/tasks/query";
 import { completionLabel, resolveCompletion } from "@/features/tasks/completion";
+import { slotPositionsFor } from "@/features/tasks/reorder";
 import type { Task, TaskQuery } from "@/types/task";
 import type { TaskCreateInput, TaskUpdateInput } from "@/types/schemas";
 
@@ -303,12 +304,15 @@ export async function restoreTask(userId: string, id: string): Promise<Task> {
 /** Saves a manual order. `ids` must be the user's own open top-level tasks in their new order. */
 export async function reorderTasks(userId: string, ids: string[]): Promise<void> {
   const unique = [...new Set(ids)];
-  const owned = await prisma.task.count({
+  const rows = await prisma.task.findMany({
     where: { userId, ...PERSONAL, deletedAt: null, archivedAt: null, parentId: null, id: { in: unique } },
+    select: { id: true, position: true },
   });
-  if (owned !== unique.length) throw errors.validation("Some tasks could not be reordered.");
+  if (rows.length !== unique.length) throw errors.validation("Some tasks could not be reordered.");
+  // Reordered tasks take the slots they already hold, so tasks outside a filtered view keep their place.
+  const updates = slotPositionsFor(unique, new Map(rows.map((r) => [r.id, r.position])));
   await prisma.$transaction(
-    unique.map((id, index) => prisma.task.update({ where: { id }, data: { position: index } })),
+    updates.map((u) => prisma.task.update({ where: { id: u.id }, data: { position: u.position } })),
   );
 }
 

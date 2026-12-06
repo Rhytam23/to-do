@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyVisibleOrder, moveInList, positionsFor, uniqueIds } from "@/features/tasks/reorder";
+import { applyVisibleOrder, moveInList, positionsFor, slotPositionsFor as slots, uniqueIds } from "@/features/tasks/reorder";
 
 describe("moveInList", () => {
   const ids = ["a", "b", "c", "d"];
@@ -98,5 +98,23 @@ describe("applyVisibleOrder", () => {
 
   it("handles an empty visible list by returning the full order", () => {
     expect(applyVisibleOrder(full, [])).toEqual(full);
+  });
+});
+
+describe("slotPositionsFor", () => {
+  it("reuses the slots the reordered tasks already hold", () => {
+    // Full order a,x,b,y,c with positions 0..4. The visible tasks are a, b, c.
+    const current = new Map([["a", 0], ["b", 2], ["c", 4]]);
+    expect(slots(["c", "a", "b"], current)).toEqual([
+      { id: "c", position: 0 },
+      { id: "a", position: 2 },
+      { id: "b", position: 4 },
+    ]);
+  });
+
+  it("does not collide with hidden tasks' positions", () => {
+    const current = new Map([["a", 1], ["b", 3]]);
+    const out = slots(["b", "a"], current);
+    expect(out.map((u) => u.position).sort()).toEqual([1, 3]);
   });
 });
