@@ -13,7 +13,7 @@ import type { TaskCreateInput, TaskUpdateInput } from "@/types/schemas";
  * in the authenticated userId and never a client-supplied owner.
  */
 
-const taskInclude = {
+export const taskInclude = {
   category: { select: { id: true, name: true, color: true } },
   tags: { include: { tag: { select: { name: true } } } },
   checklist: { orderBy: { position: "asc" as const } },
