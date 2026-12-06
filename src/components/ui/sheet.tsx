@@ -94,7 +94,7 @@ export function Sheet({ open, onClose, title, children, footer }: SheetProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="absolute inset-x-0 bottom-0 flex max-h-[88vh] flex-col rounded-t-2xl bg-surface shadow-2xl sm:inset-y-0 sm:right-0 sm:bottom-auto sm:max-h-none sm:w-[440px] sm:max-w-full sm:rounded-none dark:bg-surface dark:ring-1 dark:ring-rule"
+        className="absolute inset-x-0 bottom-0 flex max-h-[88vh] flex-col rounded-t-2xl bg-surface shadow-2xl sm:bottom-0 sm:left-auto sm:top-0 sm:right-0 sm:max-h-none sm:w-[440px] sm:max-w-full sm:rounded-none dark:bg-surface dark:ring-1 dark:ring-rule"
       >
         <div className="flex items-center justify-between border-b border-rule px-5 py-4 dark:border-rule">
           <h2 id={titleId} className="text-base font-semibold text-ink dark:text-ink">

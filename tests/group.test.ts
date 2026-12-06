@@ -81,6 +81,19 @@ describe("groupTodayTasks", () => {
     expect(groups.map((g) => g.title)).toEqual(["Today"]);
   });
 
+  it("puts tasks due after today and undated tasks under Later", () => {
+    const groups = groupTodayTasks(
+      [
+        task("in-three-days", { dueAt: new Date(2026, 11, 9).toISOString() }),
+        task("undated"),
+        task("due-today", { dueAt: new Date(2026, 11, 6, 20).toISOString(), dueHasTime: true }),
+      ],
+      NOW,
+    );
+    expect(groups.map((g) => g.title)).toEqual(["Today", "Later"]);
+    expect(ids(groups[1].tasks)).toEqual(["in-three-days", "undated"]);
+  });
+
   it("omits empty groups", () => {
     expect(groupTodayTasks([], NOW)).toEqual([]);
     const groups = groupTodayTasks([task("only-today", { dueAt: new Date(2026, 11, 6).toISOString() })], NOW);

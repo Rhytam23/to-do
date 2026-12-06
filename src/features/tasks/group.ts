@@ -1,6 +1,6 @@
 import type { Task } from "@/types/task";
 import { isOverdue } from "./completion";
-import { startOfDay } from "./views";
+import { endOfDay, startOfDay } from "./views";
 
 /** A heading and the tasks listed under it. Order of tasks inside a group is the input order. */
 export interface TaskGroup {
@@ -17,14 +17,17 @@ export function localDayKey(d: Date): string {
 }
 
 /**
- * Today view: open tasks split into "Overdue" and "Today".
+ * Today view: open tasks split into "Overdue", "Today" and "Later".
  * Overdue uses the same rule as isOverdue (timed tasks once their time passes, date-only tasks
- * from the next local day). Empty groups are left out.
+ * from the next local day). Later covers tasks due after today and undated ones, which appear
+ * when a due filter such as "Next 7 days" widens the list. Empty groups are left out.
  */
 export function groupTodayTasks(tasks: Task[], now: Date): TaskGroup[] {
   const dayStart = startOfDay(now);
+  const dayEnd = endOfDay(now).getTime();
   const overdue: Task[] = [];
   const today: Task[] = [];
+  const later: Task[] = [];
 
   for (const task of tasks) {
     const late = isOverdue(
@@ -36,12 +39,15 @@ export function groupTodayTasks(tasks: Task[], now: Date): TaskGroup[] {
       now,
       dayStart,
     );
-    (late ? overdue : today).push(task);
+    if (late) overdue.push(task);
+    else if (task.dueAt && Date.parse(task.dueAt) <= dayEnd) today.push(task);
+    else later.push(task);
   }
 
   return [
     { key: "overdue", title: "Overdue", tasks: overdue },
     { key: "today", title: "Today", tasks: today },
+    { key: "later", title: "Later", tasks: later },
   ].filter((g) => g.tasks.length > 0);
 }
 

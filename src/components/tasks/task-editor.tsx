@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { TextArea, TextInput, Field } from "@/components/ui/field";
 import { btnDanger, btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from "@/components/ui/styles";
@@ -67,6 +67,7 @@ export function TaskEditor({ target, onClose }: Props) {
   const { projects } = useProjects();
   const toast = useToast();
   const existing = target.task;
+  const categoryLabelId = useId();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(target));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -311,8 +312,8 @@ export function TaskEditor({ target, onClose }: Props) {
               </select>
             )}
           </Field>
-          <div>
-            <p className={labelClass}>Category</p>
+          <div role="group" aria-labelledby={categoryLabelId}>
+            <p id={categoryLabelId} className={labelClass}>Category</p>
             <CategoryPicker value={draft.categoryId} onChange={(categoryId) => set("categoryId", categoryId)} />
           </div>
           <Field label="Repeats">
