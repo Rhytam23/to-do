@@ -32,6 +32,31 @@ export interface GoogleProfile {
   email: string;
   emailVerified: boolean;
   name: string | null;
+  /** https URL of the profile photo, or null when Google sends none. */
+  avatarUrl: string | null;
+}
+
+/** The subset of the OpenID userinfo response that we use. */
+export interface GoogleUserInfo {
+  sub: string;
+  email?: string;
+  email_verified?: boolean;
+  name?: string;
+  picture?: string;
+}
+
+/** Maps the userinfo response to our profile. Pure, so it is unit-tested. Throws when there is no email. */
+export function profileFromUserInfo(info: GoogleUserInfo): GoogleProfile {
+  if (!info.email) throw new Error("Google account has no email address.");
+  const name = info.name?.trim() || null;
+  const picture = info.picture && info.picture.startsWith("https://") ? info.picture : null;
+  return {
+    sub: info.sub,
+    email: info.email.toLowerCase(),
+    emailVerified: Boolean(info.email_verified),
+    name,
+    avatarUrl: picture,
+  };
 }
 
 /** Exchanges an authorization code for the user's profile. Throws on any failure. */
@@ -54,17 +79,6 @@ export async function fetchGoogleProfile(code: string): Promise<GoogleProfile> {
     headers: { Authorization: `Bearer ${access_token}` },
   });
   if (!infoRes.ok) throw new Error(`Google userinfo failed: ${infoRes.status}`);
-  const info = (await infoRes.json()) as {
-    sub: string;
-    email?: string;
-    email_verified?: boolean;
-    name?: string;
-  };
-  if (!info.email) throw new Error("Google account has no email address.");
-  return {
-    sub: info.sub,
-    email: info.email.toLowerCase(),
-    emailVerified: Boolean(info.email_verified),
-    name: info.name ?? null,
-  };
+  const info = (await infoRes.json()) as GoogleUserInfo;
+  return profileFromUserInfo(info);
 }
