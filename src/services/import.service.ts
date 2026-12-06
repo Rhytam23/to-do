@@ -1,0 +1,277 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { errors } from "@/lib/errors";
+import { cellAt, ImportInputError, readCsvTable, decodeCsvBytes, type CsvRecord } from "@/features/import/csv";
+import { checkRoles, suggestRoles, type ColumnRole, indexOfRole } from "@/features/import/roles";
+import {
+  DEFAULT_STATUS_MAP,
+  normalizeStatusMap,
+  type ImportStatus,
+} from "@/features/import/status";
+import {
+  decideWrite,
+  statusValuesOf,
+  validateRecords,
+  type DuplicateStrategy,
+  type ImportRow,
+  type RowError,
+  type ValidationResult,
+} from "@/features/import/rows";
+import { createProject } from "@/services/project.service";
+
+/*
+ * CSV import. The preview and check steps only read the file. Only runImport writes.
+ *
+ * runImport is a partial import: valid rows are written one at a time and invalid rows are
+ * listed in the result, not rolled back. Each row is written in its own Prisma write, so a
+ * failed row does not undo the others. Re-running the same file is safe, because every row
+ * has a stable importKey guarded by the unique (userId, importKey) constraint.
+ */
+
+const PREVIEW_ROWS = 5;
+
+/** Turns feature-level input problems into the API error type. */
+function asApiError<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    if (err instanceof ImportInputError) throw errors.badRequest(err.message);
+    throw err;
+  }
+}
+
+export interface ImportPreview {
+  headers: string[];
+  /** The first rows of the file, padded to the header width. Nothing is written. */
+  sample: string[][];
+  rowCount: number;
+  roles: ColumnRole[];
+}
+
+export function previewImport(bytes: Uint8Array): ImportPreview {
+  const { headers, rows } = asApiError(() => readCsvTable(decodeCsvBytes(bytes)));
+  return {
+    headers,
+    sample: rows
+      .slice(0, PREVIEW_ROWS)
+      .map((r: CsvRecord) => headers.map((_, i) => cellAt(r.cells, i))),
+    rowCount: rows.length,
+    roles: suggestRoles(headers),
+  };
+}
+
+interface Prepared {
+  headers: string[];
+  rows: CsvRecord[];
+  effectiveMap: Record<string, ImportStatus>;
+  validation: ValidationResult;
+}
+
+/** Shared by check and import: read, check the mapping, validate every row. */
+function prepare(bytes: Uint8Array, roles: ColumnRole[], statusMap: Record<string, ImportStatus> | undefined): Prepared {
+  const { headers, rows } = asApiError(() => readCsvTable(decodeCsvBytes(bytes)));
+  const roleError = checkRoles(roles, headers.length);
+  if (roleError) throw errors.validation(roleError, { roles: roleError });
+
+  const effectiveMap = statusMap ? normalizeStatusMap(statusMap) : { ...DEFAULT_STATUS_MAP };
+  const validation = validateRecords(rows, roles, effectiveMap);
+  return { headers, rows, effectiveMap, validation };
+}
+
+export interface ImportCheck {
+  rowCount: number;
+  validCount: number;
+  errors: RowError[];
+  /** Distinct status words, with the state each maps to (null when unmapped). Empty when no status column. */
+  statusValues: { key: string; label: string; count: number; mapped: ImportStatus | null }[];
+  /** The status map in effect, so the client can send it back unchanged. */
+  statusMap: Record<string, ImportStatus>;
+}
+
+/** Dry run: reports what an import would do. Writes nothing. */
+export function checkImport(
+  bytes: Uint8Array,
+  roles: ColumnRole[],
+  statusMap: Record<string, ImportStatus> | undefined,
+): ImportCheck {
+  const { rows, effectiveMap, validation } = prepare(bytes, roles, statusMap);
+  return {
+    rowCount: rows.length,
+    validCount: validation.valid.length,
+    errors: validation.errors,
+    statusValues: statusValuesOf(rows, roles).map((v) => ({ ...v, mapped: effectiveMap[v.key] ?? null })),
+    statusMap: effectiveMap,
+  };
+}
+
+export interface ImportResult {
+  created: number;
+  updated: number;
+  skipped: number;
+  /** Rows that were invalid or could not be saved. */
+  failed: number;
+  errors: RowError[];
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
+}
+
+export async function runImport(
+  userId: string,
+  bytes: Uint8Array,
+  roles: ColumnRole[],
+  statusMap: Record<string, ImportStatus> | undefined,
+  strategy: DuplicateStrategy,
+): Promise<ImportResult> {
+  const { validation } = prepare(bytes, roles, statusMap);
+
+  const result: ImportResult = {
+    created: 0,
+    updated: 0,
+    skipped: 0,
+    failed: validation.errors.length,
+    errors: [...validation.errors],
+  };
+
+  const has = (role: ColumnRole) => indexOfRole(roles, role) !== -1;
+  const hasStatus = has("status");
+  const hasTags = has("tags");
+  const hasList = has("list");
+  const hasDue = has("dueDate");
+  const hasPriority = has("priority");
+
+  // Existing tasks with any of the keys in this file. One query, not one per row.
+  const keys = validation.valid.map((r) => r.importKey);
+  const existingRows = keys.length
+    ? await prisma.task.findMany({
+        where: { userId, importKey: { in: keys } },
+        select: { id: true, importKey: true, deletedAt: true, completedAt: true },
+      })
+    : [];
+  const byKey = new Map<string, { id: string; deleted: boolean; completedAt: Date | null }>();
+  for (const row of existingRows) {
+    if (row.importKey) byKey.set(row.importKey, { id: row.id, deleted: row.deletedAt !== null, completedAt: row.completedAt });
+  }
+
+  // Lists: case-insensitive match against the user's own projects, created when missing.
+  const projectIds = new Map<string, string>();
+  if (hasList) {
+    const projects = await prisma.project.findMany({ where: { userId }, select: { id: true, name: true }, orderBy: { position: "asc" } });
+    for (const p of projects) {
+      const key = p.name.toLowerCase();
+      if (!projectIds.has(key)) projectIds.set(key, p.id);
+    }
+  }
+  const resolveProject = async (name: string | null): Promise<string | null> => {
+    if (!name) return null;
+    const key = name.toLowerCase();
+    const known = projectIds.get(key);
+    if (known) return known;
+    const created = await createProject(userId, { name });
+    projectIds.set(key, created.id);
+    return created.id;
+  };
+
+  const tagIds = new Map<string, string>();
+  const resolveTags = async (names: string[]): Promise<{ tagId: string }[]> => {
+    const ids: { tagId: string }[] = [];
+    for (const name of names) {
+      let id = tagIds.get(name);
+      if (!id) {
+        const tag = await prisma.tag.upsert({
+          where: { userId_name: { userId, name } },
+          create: { userId, name },
+          update: {},
+          select: { id: true },
+        });
+        id = tag.id;
+        tagIds.set(name, id);
+      }
+      ids.push({ tagId: id });
+    }
+    return ids;
+  };
+
+  const agg = await prisma.task.aggregate({
+    where: { userId, parentId: null, deletedAt: null },
+    _max: { position: true },
+  });
+  let nextPosition = (agg._max.position ?? -1) + 1;
+
+  // Rows are handled in file order, so a repeated row in the same file sees the one before it.
+  for (const row of validation.valid) {
+    const existing = byKey.get(row.importKey) ?? null;
+    const decision = decideWrite(existing, strategy);
+    if (decision === "skip") {
+      result.skipped++;
+      continue;
+    }
+
+    try {
+      const projectId = hasList ? await resolveProject(row.list) : undefined;
+      const tags = hasTags ? await resolveTags(row.tags) : undefined;
+      const dueAt = hasDue ? toDueAt(row) : undefined;
+
+      if (decision === "create") {
+        const created = await prisma.task.create({
+          data: {
+            userId,
+            title: row.title,
+            notes: "",
+            projectId: projectId ?? null,
+            dueAt: dueAt ?? null,
+            dueHasTime: false,
+            priority: row.priority,
+            completedAt: row.status === "completed" ? new Date() : null,
+            position: nextPosition++,
+            importKey: row.importKey,
+            tags: { create: tags ?? [] },
+          },
+          select: { id: true, completedAt: true },
+        });
+        byKey.set(row.importKey, { id: created.id, deleted: false, completedAt: created.completedAt });
+        result.created++;
+      } else if (existing) {
+        // Overwrite the fields that the file provides. Unmapped columns leave the task alone.
+        const data: Prisma.TaskUncheckedUpdateInput = { title: row.title };
+        if (hasPriority) data.priority = row.priority;
+        if (hasDue) {
+          data.dueAt = dueAt ?? null;
+          data.dueHasTime = false;
+        }
+        if (hasList) data.projectId = projectId ?? null;
+        if (hasStatus) {
+          data.completedAt = row.status === "completed" ? (existing.completedAt ?? new Date()) : null;
+        }
+        if (hasTags) data.tags = { deleteMany: {}, create: tags ?? [] };
+
+        const updated = await prisma.task.update({
+          where: { id: existing.id },
+          data,
+          select: { completedAt: true },
+        });
+        byKey.set(row.importKey, { id: existing.id, deleted: false, completedAt: updated.completedAt });
+        result.updated++;
+      }
+    } catch (err) {
+      result.failed++;
+      result.errors.push({
+        line: row.line,
+        reasons: [
+          isUniqueViolation(err)
+            ? "This row was imported by another request at the same time. Run the import again."
+            : "This row could not be saved.",
+        ],
+      });
+    }
+  }
+
+  result.errors.sort((a, b) => a.line - b.line);
+  return result;
+}
+
+/** A date-only value is stored as UTC midnight with dueHasTime false. */
+function toDueAt(row: ImportRow): Date | null {
+  return row.dueDate ? new Date(`${row.dueDate}T00:00:00.000Z`) : null;
+}
