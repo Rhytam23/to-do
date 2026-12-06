@@ -139,7 +139,13 @@ function TeamTaskRow({ base, task, members, viewerUserId, isLead, onChanged }: T
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const isAssignee = canChangeProgress(viewerUserId, task.assigneeId);
+  // A removed member keeps their id on open tasks. It is not in the roster, so show a placeholder instead.
   const assignee = members.find((m) => m.userId === task.assigneeId);
+  const assigneeLabel = !task.assigneeId
+    ? "Unassigned"
+    : assignee
+      ? `Assigned to ${assignee.name ?? assignee.email}`
+      : "Assigned to a former member";
 
   async function patch(body: Record<string, unknown>) {
     setBusy(true);
@@ -160,7 +166,7 @@ function TeamTaskRow({ base, task, members, viewerUserId, isLead, onChanged }: T
         <div className="min-w-0">
           <p className={`text-sm font-medium ${task.completed ? "text-muted line-through" : "text-ink"}`}>{task.title}</p>
           <p className="mt-0.5 text-xs text-muted">
-            {assignee ? `Assigned to ${assignee.name ?? assignee.email}` : "Unassigned"}
+            {assigneeLabel}
             {task.dueAt ? ` · Due ${formatDay(task.dueAt)}` : ""} · {task.priority}
           </p>
         </div>
@@ -214,12 +220,14 @@ function TeamTaskRow({ base, task, members, viewerUserId, isLead, onChanged }: T
           <span>Reassign to</span>
           <select
             className={selectClass}
-            value={task.assigneeId ?? ""}
+            value={assignee ? task.assigneeId ?? "" : ""}
             disabled={busy}
-            onChange={(e) => patch({ assigneeId: e.target.value })}
+            onChange={(e) => {
+              if (e.target.value) void patch({ assigneeId: e.target.value });
+            }}
             aria-label={`Reassign ${task.title}`}
           >
-            {!task.assigneeId && <option value="">Choose</option>}
+            {!assignee && <option value="">{task.assigneeId ? "Former member" : "Choose"}</option>}
             {members.map((m) => (
               <option key={m.userId} value={m.userId}>
                 {m.name ?? m.email} ({roleLabel(m.role)})
