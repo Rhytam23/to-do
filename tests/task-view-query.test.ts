@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { buildQuery, EMPTY_FILTERS } from "@/features/tasks/query";
+import { stillInView } from "@/hooks/use-tasks";
+import type { Task } from "@/types/task";
+
+const NOW = new Date(2026, 11, 6, 10, 30);
+
+function task(overrides: Partial<Task> = {}): Task {
+  return {
+    id: "t1",
+    projectId: null,
+    parentId: null,
+    title: "Task",
+    notes: "",
+    dueAt: null,
+    dueHasTime: false,
+    priority: "medium",
+    completed: false,
+    completedAt: null,
+    completionLabel: null,
+    progress: 0,
+    archived: false,
+    category: null,
+    teamId: null,
+    assigneeId: null,
+    position: 0,
+    recurrence: null,
+    reminderAt: null,
+    tags: [],
+    checklist: [],
+    subtasks: [],
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+    ...overrides,
+  };
+}
+
+describe("buildQuery", () => {
+  it("applies the tag filter from the URL-backed filter state", () => {
+    const q = buildQuery("all", { ...EMPTY_FILTERS, tag: "work" }, NOW);
+    expect(q.tag).toBe("work");
+    expect(q.status).toBe("open");
+  });
+
+  it("applies the category filter", () => {
+    const q = buildQuery("all", { ...EMPTY_FILTERS, categoryId: "cat_1" }, NOW);
+    expect(q.categoryId).toBe("cat_1");
+  });
+
+  it("leaves tag and category out when they are not set", () => {
+    const q = buildQuery("today", EMPTY_FILTERS, NOW);
+    expect(q.tag).toBeUndefined();
+    expect(q.categoryId).toBeUndefined();
+  });
+
+  it("asks for archived tasks only in the archived view", () => {
+    expect(buildQuery("archived", EMPTY_FILTERS, NOW).archived).toBe(true);
+    expect(buildQuery("all", EMPTY_FILTERS, NOW).archived).toBeUndefined();
+  });
+});
+
+describe("stillInView", () => {
+  it("keeps an open task in the open list and drops it from the archived list", () => {
+    const open = task();
+    expect(stillInView(open, { status: "open", sort: "manual" })).toBe(true);
+    expect(stillInView(open, { archived: true, sort: "created" })).toBe(false);
+  });
+
+  it("drops an archived task from active views and keeps it in the archived view", () => {
+    const archived = task({ archived: true });
+    expect(stillInView(archived, { status: "open", sort: "manual" })).toBe(false);
+    expect(stillInView(archived, { archived: true, sort: "created" })).toBe(true);
+  });
+
+  it("drops a task whose category no longer matches the category filter", () => {
+    const t = task({ category: { id: "cat_2", name: "Home", color: "#000000" } });
+    expect(stillInView(t, { status: "open", categoryId: "cat_1" })).toBe(false);
+    expect(stillInView(t, { status: "open", categoryId: "cat_2" })).toBe(true);
+  });
+});

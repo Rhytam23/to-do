@@ -1,4 +1,43 @@
-import type { Priority, Task, TaskSort } from "@/types/task";
+import type { Priority, Task, TaskQuery, TaskSort, ViewKey } from "@/types/task";
+import { endOfDay, startOfDay, viewToQuery } from "./views";
+
+/** On-screen filters. They combine with the sidebar view in buildQuery. */
+export interface Filters {
+  q: string;
+  priority: Priority | "";
+  tag: string;
+  categoryId: string;
+  due: "any" | "overdue" | "today" | "next7" | "none";
+  sort: TaskSort | "";
+}
+
+export const EMPTY_FILTERS: Filters = { q: "", priority: "", tag: "", categoryId: "", due: "any", sort: "" };
+
+/** Applies the sidebar view and the on-screen filters to one base query. */
+export function buildQuery(view: ViewKey, f: Filters, now: Date): TaskQuery {
+  const q: TaskQuery = { ...viewToQuery(view, now) };
+  if (f.q.trim()) q.q = f.q.trim();
+  if (f.priority) q.priority = f.priority;
+  if (f.tag) q.tag = f.tag;
+  if (f.categoryId) q.categoryId = f.categoryId;
+  if (f.sort) q.sort = f.sort;
+  if (f.due !== "any") {
+    delete q.dueFrom;
+    delete q.dueTo;
+    delete q.noDue;
+    if (f.due === "overdue") q.dueTo = new Date(startOfDay(now).getTime() - 1).toISOString();
+    if (f.due === "today") {
+      q.dueFrom = startOfDay(now).toISOString();
+      q.dueTo = endOfDay(now).toISOString();
+    }
+    if (f.due === "next7") {
+      q.dueFrom = startOfDay(now).toISOString();
+      q.dueTo = endOfDay(new Date(now.getTime() + 7 * 86_400_000)).toISOString();
+    }
+    if (f.due === "none") q.noDue = true;
+  }
+  return q;
+}
 
 const PRIORITY_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 

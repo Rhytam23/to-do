@@ -12,6 +12,8 @@ export function stillInView(task: Task, query: TaskQuery): boolean {
   if (query.status === "open" && task.completed) return false;
   if (query.projectId === "none" && task.projectId !== null) return false;
   if (query.projectId && query.projectId !== "none" && task.projectId !== query.projectId) return false;
+  if (Boolean(query.archived) !== Boolean(task.archived)) return false;
+  if (query.categoryId && task.category?.id !== query.categoryId) return false;
   return true;
 }
 
@@ -146,5 +148,7 @@ function toParams(q: TaskQuery): Record<string, string | boolean | undefined> {
     dueTo: q.dueTo,
     noDue: q.noDue ? "true" : undefined,
     sort: q.sort,
+    archived: q.archived ? "true" : undefined,
+    categoryId: q.categoryId,
   };
 }
