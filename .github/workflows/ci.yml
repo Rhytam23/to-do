@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Read-only. Nothing in this workflow publishes, deploys or writes to GitHub.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, test, lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Placeholder values only. The build does not connect to the database (checked: builds with these).
+      # Never use real credentials in CI.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/ci
+      APP_URL: http://localhost:3000
+      # ESLint problems on main when this workflow was added: 9 errors and 1 warning.
+      ESLINT_BASELINE: "10"
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies (runs prisma generate)
+        run: npm ci
+
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npm test
+
+      - name: ESLint (must not exceed the baseline)
+        run: |
+          npx eslint src tests -f json > eslint-report.json || true
+          node -e '
+            const report = require("./eslint-report.json");
+            const total = report.reduce((n, f) => n + f.errorCount + f.warningCount, 0);
+            const baseline = Number(process.env.ESLINT_BASELINE);
+            console.log(`ESLint problems: ${total} (baseline ${baseline})`);
+            if (total > baseline) {
+              console.error("ESLint reports more problems than the baseline. Fix the new ones.");
+              process.exit(1);
+            }
+          '
+
+      - name: Production build
+        run: npm run build
