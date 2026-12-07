@@ -23,7 +23,7 @@ function zodFields(error: { issues: { path: PropertyKey[]; message: string }[] }
 
 function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
   return (
-    <div className="auth-card w-full max-w-sm rounded-2xl border border-rule bg-surface p-7 shadow-sm dark:border-rule dark:bg-surface">
+    <div className="auth-card w-full max-w-sm rounded-sm border border-rule bg-surface p-7 dark:border-rule dark:bg-surface">
       <h1 className="font-display text-4xl font-normal tracking-tight">{title}</h1>
       <p className="mt-1 text-sm text-muted dark:text-muted">{subtitle}</p>
       <div className="mt-6">{children}</div>
@@ -102,6 +102,9 @@ export function LoginForm() {
       }
     >
       <form onSubmit={submit} noValidate className="space-y-4">
+        {params.get("expired") === "1" && !formError && (
+          <p className="rounded-sm border border-rule px-3 py-2 text-sm text-ink">Your session ended. Log in again to continue.</p>
+        )}
         {formError && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger dark:bg-danger/15 dark:text-danger">{formError}</p>}
         <TextInput label="Email" type="email" autoComplete="email" value={fields.email} onChange={(e) => setFields({ ...fields, email: e.target.value })} error={errors.email} />
         <TextInput label="Password" type="password" autoComplete="current-password" value={fields.password} onChange={(e) => setFields({ ...fields, password: e.target.value })} error={errors.password} />

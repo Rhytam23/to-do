@@ -12,7 +12,8 @@ import { UserPrefsProvider } from "./user-prefs";
  */
 export async function AppShell({ children }: { user?: { email: string; name: string | null }; children: ReactNode }) {
   const current = await getCurrentUser();
-  if (!current) redirect("/login");
+  // `expired` tells the proxy not to bounce /login back to /home while a stale cookie is still set.
+  if (!current) redirect("/login?expired=1");
   const profile = await getUserProfile(current.id);
 
   return (

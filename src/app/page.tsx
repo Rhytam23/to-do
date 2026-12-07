@@ -5,11 +5,14 @@ import { getCurrentUser } from "@/lib/session";
 import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 
 export const metadata: Metadata = {
-  title: "To-Do: write your day down",
-  description: "A fast, minimal task manager. Type a task the way you'd say it, and see today at a glance.",
+  title: "Write your day down",
+  description: "A daybook for your tasks. Type what you need to do the way you'd say it, and see what is due.",
 };
 
-/** Public landing page. Signed-in users go straight to their home dashboard. */
+/**
+ * Public landing page. Signed-in users go straight to their home dashboard.
+ * The example list is a static picture of the product, so its rows are illustrative.
+ */
 export default async function Home() {
   const user = await getCurrentUser();
   if (user) redirect("/home");
@@ -19,7 +22,7 @@ export default async function Home() {
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-5 sm:px-8">
         <span className="font-display text-xl text-ink">To-Do</span>
         <nav aria-label="Account" className="flex items-center gap-2">
-          <Link href="/login" className="rounded-md px-3 py-2 text-sm font-medium text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+          <Link href="/login" className="rounded-sm px-3 py-2 text-sm font-medium text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
             Log in
           </Link>
           <Link href="/signup" className={btnPrimary}>
@@ -36,7 +39,7 @@ export default async function Home() {
             </h1>
             <p className="reveal mt-6 max-w-md text-lg leading-relaxed text-muted" style={{ animationDelay: "120ms" }}>
               Type a task the way you&apos;d say it: &ldquo;Pay rent tomorrow 5pm !high&rdquo;.
-              To-Do understands the date, the time and the priority, and shows you what&apos;s due today.
+              To-Do works out the date, the time and the priority, and shows you what is due today.
             </p>
             <div className="reveal mt-8 flex flex-wrap items-center gap-3" style={{ animationDelay: "220ms" }}>
               <Link href="/signup" className={btnPrimary}>
@@ -48,23 +51,32 @@ export default async function Home() {
             </div>
           </div>
 
-          <figure aria-label="Example of the task list" className="reveal rounded-xl border border-rule bg-surface p-6" style={{ animationDelay: "260ms" }}>
-            <figcaption className="mb-4 text-sm text-muted">Wednesday, December 2</figcaption>
-            <ul className="divide-y divide-rule" aria-hidden="true">
-              <li className="flex items-center gap-3 py-3">
-                <span className="h-[18px] w-[18px] rounded-full border-2 border-rule" />
+          <figure
+            aria-label="Example of the task list"
+            className="reveal rounded-sm border border-rule bg-surface px-6 pb-2 pt-5"
+            style={{ animationDelay: "260ms" }}
+          >
+            <figcaption className="font-display text-2xl text-ink">Today</figcaption>
+            <ul className="mt-3 divide-y divide-rule tabular-nums" aria-hidden="true">
+              <li className="flex items-center gap-3 py-3.5">
+                <span className="h-[18px] w-[18px] shrink-0 rounded-full border-2 border-edge" />
                 <span className="flex-1 text-sm text-ink">Pay rent</span>
-                <span className="text-xs font-medium text-accent">Today 5:00 PM</span>
+                <span className="text-xs text-muted">5:00 PM</span>
               </li>
-              <li className="flex items-center gap-3 py-3">
-                <span className="h-[18px] w-[18px] rounded-full border-2 border-rule" />
-                <span className="flex-1 text-sm text-ink">Water plants</span>
-                <span className="text-xs font-medium text-danger">Overdue · Feb 28</span>
+              <li className="flex items-center gap-3 py-3.5">
+                <span className="h-[18px] w-[18px] shrink-0 rounded-full border-2 border-edge" />
+                <span className="flex-1">
+                  <span className="block text-sm text-ink">Write the project report</span>
+                  <span className="mt-2 block h-[3px] bg-rule">
+                    <span className="block h-full w-[40%] bg-accent" />
+                  </span>
+                </span>
+                <span className="text-xs text-muted">40% done</span>
               </li>
-              <li className="flex items-center gap-3 py-3">
-                <span className="h-[18px] w-[18px] rounded-full border-2 border-rule" />
-                <span className="flex-1 text-sm text-ink">Call mum</span>
-                <span className="text-xs text-muted">Tomorrow 9:00 AM</span>
+              <li className="flex items-center gap-3 py-3.5">
+                <span className="h-[18px] w-[18px] shrink-0 rounded-full border-2 border-edge" />
+                <span className="flex-1 text-sm text-ink">Water the plants</span>
+                <span className="text-xs font-medium text-danger">Overdue by 2 days</span>
               </li>
             </ul>
           </figure>
@@ -81,13 +93,13 @@ export default async function Home() {
           <div>
             <h3 className="text-base font-semibold text-ink">Today, upcoming, overdue</h3>
             <p className="mt-2 text-sm leading-relaxed text-muted">
-              See what needs you today, what&apos;s coming up, and what slipped. Lists keep the rest in order.
+              See what needs you today, what is coming up, and what slipped. Lists keep the rest in order.
             </p>
           </div>
           <div>
             <h3 className="text-base font-semibold text-ink">Repeats and reminders</h3>
             <p className="mt-2 text-sm leading-relaxed text-muted">
-              Set tasks to repeat on a schedule. Get a reminder when a task is due. Undo any change you didn&apos;t mean.
+              Set tasks to repeat on a schedule and track progress as you go. Reminders appear while the app is open. Undo any change you did not mean.
             </p>
           </div>
         </section>

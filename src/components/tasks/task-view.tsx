@@ -250,7 +250,7 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
       </div>
 
       {error && (
-        <div role="alert" className="flex items-center justify-between rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger dark:border-danger/40 dark:bg-danger/15 dark:text-danger">
+        <div role="alert" className="flex items-center justify-between rounded-sm border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger dark:border-danger/40 dark:bg-danger/15 dark:text-danger">
           <span>{error}</span>
           <button type="button" className="font-medium underline" onClick={() => reload()}>Retry</button>
         </div>
@@ -286,12 +286,12 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
               <section key={group.key} aria-labelledby={headingId}>
                 <h2
                   id={headingId}
-                  className={`mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide ${
+                  className={`mb-2 flex items-center gap-2 text-sm font-semibold ${
                     group.key === "overdue" ? "text-danger dark:text-danger" : "text-muted dark:text-muted"
                   }`}
                 >
                   {group.title}
-                  <span className="font-normal normal-case tracking-normal">{group.tasks.length}</span>
+                  <span className="font-normal">{group.tasks.length}</span>
                 </h2>
                 <TaskList tasks={group.tasks} reorderable={false} {...listProps} />
               </section>

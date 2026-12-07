@@ -40,7 +40,7 @@ export function startOfToday(now = new Date()): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
-/** Friendly due label: "Today 5:00 PM", "Tomorrow", "Overdue · Dec 1", "Dec 5". */
+/** Friendly due label: "Today 5:00 PM", "Tomorrow", "Overdue, Dec 1", "Dec 5". */
 export function formatDue(iso: string | null, hasTime: boolean, now = new Date()): { label: string; tone: "overdue" | "today" | "normal" } | null {
   if (!iso) return null;
   const due = new Date(iso);
@@ -51,7 +51,7 @@ export function formatDue(iso: string | null, hasTime: boolean, now = new Date()
 
   if (diffDays < 0) {
     const day = due.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    return { label: `Overdue · ${day}${time ? ` ${time}` : ""}`, tone: "overdue" };
+    return { label: `Overdue, ${day}${time ? ` ${time}` : ""}`, tone: "overdue" };
   }
   if (diffDays === 0) return { label: time ? `Today ${time}` : "Today", tone: "today" };
   if (diffDays === 1) return { label: time ? `Tomorrow ${time}` : "Tomorrow", tone: "normal" };

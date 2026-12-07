@@ -77,7 +77,7 @@ export function UserMenu({ user, onOpenSettings }: { user: ShellUser; onOpenSett
       </button>
 
       {open && (
-        <div id={panelId} className="absolute right-0 z-30 mt-2 w-64 rounded-xl border border-rule bg-surface p-1.5 shadow-lg dark:border-rule dark:bg-surface">
+        <div id={panelId} className="absolute right-0 z-30 mt-2 w-64 rounded-md border border-rule bg-surface p-1.5 shadow-lg dark:border-rule dark:bg-surface">
           <div className="flex items-center gap-3 px-3 py-2">
             <Avatar name={user.name} email={user.email} avatarUrl={user.avatarUrl} size={36} />
             <div className="min-w-0">

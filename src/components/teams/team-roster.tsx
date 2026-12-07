@@ -90,7 +90,7 @@ export function TeamRoster({ teamId, members, viewerUserId, isLead, onChanged }:
                 {m.userId === viewerUserId && <span className="ml-1.5 text-xs text-muted">(you)</span>}
               </p>
               <p className="truncate text-xs text-muted">
-                {m.name ? m.email : ""} {m.name ? "·" : ""} {roleLabel(m.role)}
+                {m.name ? m.email : ""} {m.name ? ", " : ""}{roleLabel(m.role)}
               </p>
             </div>
             {isLead && m.userId !== viewerUserId && (
@@ -137,7 +137,7 @@ export function TeamRoster({ teamId, members, viewerUserId, isLead, onChanged }:
 
           {pending.length > 0 && (
             <div className="mt-5">
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Pending</h4>
+              <h4 className="mb-2 text-sm font-semibold text-muted">Pending</h4>
               <ul className="space-y-1.5 text-sm text-muted">
                 {pending.map((p) => (
                   <li key={p.id} className="truncate">

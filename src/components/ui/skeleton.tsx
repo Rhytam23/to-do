@@ -9,7 +9,7 @@ export function TaskListSkeleton({ rows = 5 }: { rows?: number }) {
       {Array.from({ length: rows }).map((_, i) => (
         <div
           key={i}
-          className="flex items-center gap-3 rounded-xl border border-rule bg-surface px-4 py-3 dark:border-rule dark:bg-surface"
+          className="flex items-center gap-3 rounded-sm border border-rule bg-surface px-4 py-3 dark:border-rule dark:bg-surface"
         >
           <Skeleton className="h-5 w-5 rounded-full" />
           <div className="flex-1 space-y-2">

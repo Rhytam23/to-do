@@ -68,7 +68,7 @@ export function Modal({ open, onClose, title, children, footer, widthClass = "ma
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className={`relative flex max-h-[92vh] w-full ${widthClass} animate-[sheet-in_200ms_ease-out] flex-col rounded-t-2xl bg-surface shadow-2xl sm:rounded-2xl dark:bg-surface dark:ring-1 dark:ring-rule`}
+        className={`relative flex max-h-[92vh] w-full ${widthClass} animate-[sheet-in_200ms_ease-out] flex-col rounded-t-md bg-surface shadow-lg sm:rounded-md dark:bg-surface dark:ring-1 dark:ring-rule`}
       >
         <div className="flex items-center justify-between border-b border-rule px-5 py-4 dark:border-rule">
           <h2 id="modal-title" className="text-base font-semibold text-ink dark:text-ink">

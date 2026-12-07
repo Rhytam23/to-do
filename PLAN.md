@@ -1,4 +1,6 @@
-# To-Do App: Build Plan
+# To-Do App: Build Plan (historical)
+
+> This is the original v1 plan. It is kept for context and is out of date: the app now runs on PostgreSQL, not SQLite, and has teams, analytics and calendar features that this plan does not cover. For the current state see README.md, docs/ARCHITECTURE.md and CHANGELOG.md.
 
 ## Goal
 A full-stack task manager (Next.js App Router, TypeScript, Tailwind) that starts simple but is structured so large features (sharing, calendar, notifications, AI, mobile) can be added without rewrites.

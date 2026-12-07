@@ -15,7 +15,7 @@ export function roleLabel(role: TeamRole): string {
   return role === "lead" ? "Lead" : "Member";
 }
 
-export const sectionClass = "rounded-xl border border-rule bg-surface p-5";
+export const sectionClass = "rounded-sm border border-rule bg-surface p-5";
 export const sectionTitleClass = "mb-4 text-base font-semibold text-ink";
 export const smallButtonClass =
   "rounded-md px-2.5 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-paper-2 hover:text-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent";

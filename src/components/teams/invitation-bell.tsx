@@ -83,7 +83,7 @@ export function InvitationBell() {
           id={panelId}
           role="dialog"
           aria-label="Team invitations"
-          className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-rule bg-surface p-4 shadow-lg"
+          className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-md border border-rule bg-surface p-4 shadow-lg"
         >
           <h2 className="mb-3 text-sm font-semibold text-ink">Team invitations</h2>
           {loading && <p className="text-sm text-muted">Loading…</p>}

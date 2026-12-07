@@ -229,7 +229,7 @@ export function CalendarView() {
           })}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-rule bg-rule">
+        <div className="overflow-hidden rounded-sm border border-rule bg-rule">
           <div className="grid grid-cols-7 gap-px">
             {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name) => (
               <div key={name} className="bg-paper-2 px-2 py-1.5 text-xs font-medium text-muted">

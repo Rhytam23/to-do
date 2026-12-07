@@ -10,7 +10,7 @@ interface EmptyStateProps {
 /** Friendly message for empty lists, with an optional next step. */
 export function EmptyState({ title, description, action, icon }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rule px-6 py-14 text-center dark:border-rule">
+    <div className="flex flex-col items-center justify-center rounded-sm border border-dashed border-rule px-6 py-14 text-center dark:border-rule">
       <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent dark:bg-accent-soft/60 dark:text-accent">
         {icon ?? (
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

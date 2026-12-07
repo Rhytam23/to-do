@@ -62,7 +62,7 @@ export function TeamsView() {
       <p className="mb-8 text-sm text-muted">Plan shared work with people you collaborate with.</p>
 
       <section aria-labelledby="my-teams" className="mb-10">
-        <h2 id="my-teams" className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
+        <h2 id="my-teams" className="mb-3 text-base font-semibold text-ink">
           Your teams
         </h2>
         {loadError && (

@@ -1,0 +1,61 @@
+# Deployment
+
+The app runs on Vercel's default Node.js runtime (Fluid Compute) and needs a hosted PostgreSQL database.
+Builds do not touch the database. Migrations are a separate step you run once per new migration.
+
+## 1. Create a PostgreSQL database
+
+- **Vercel Marketplace Postgres (Neon):** in the Vercel dashboard, open the project, go to **Storage** (or **Marketplace**), and add **Neon Postgres**. If the integration names the connection string `POSTGRES_URL`, copy that value into `DATABASE_URL`.
+- **Supabase:** create a project and copy the connection strings from **Connect**. Use the pooler (port 6543) for `DATABASE_URL` and append `?pgbouncer=true`. Use the direct connection (port 5432) for `DIRECT_URL` and for migrations.
+
+## 2. Environment variables
+
+Set these in **Vercel → Project → Settings → Environment Variables** for Production (and Preview if previews need them).
+
+| Variable | Required | Example | Notes |
+|---|---|---|---|
+| `DATABASE_URL` | Yes | `postgresql://user:password@host/db?sslmode=require` | Runtime connection string. Secret. |
+| `DIRECT_URL` | Yes for Supabase | `postgresql://...:5432/...` | Direct connection used by migrations. Secret. |
+| `APP_URL` | Yes | `https://your-project.vercel.app` | Public URL, no trailing slash. Used for Google redirects and links. |
+| `GOOGLE_CLIENT_ID` | No | `1234-abc.apps.googleusercontent.com` | Leave empty to hide Google sign-in |
+| `GOOGLE_CLIENT_SECRET` | No | `GOCSPX-...` | Secret. Set together with `GOOGLE_CLIENT_ID`. |
+| `CRON_SECRET` | No | a long random string | Protects `/api/cron/reminders`. Without it that route returns 503. Secret. |
+
+Google sign-in needs this redirect URI in the Google Cloud OAuth client:
+`<APP_URL>/api/auth/google/callback`. Preview deployments have other URLs, so Google sign-in works on the
+production URL unless each preview URL is also added.
+
+## 3. Apply migrations
+
+Run this from a terminal on your machine, with the production URL in `DIRECT_URL` (or `DATABASE_URL` if you do not use a pooler):
+
+```powershell
+$env:DATABASE_URL = "postgresql://user:password@host/db?sslmode=require"
+npx prisma migrate deploy
+Remove-Item Env:DATABASE_URL
+```
+
+`migrate deploy` applies only migrations that are in `prisma/migrations` and have not run yet. It does not
+delete data. Do not commit the connection string.
+
+**Before you deploy a version with new migrations, apply them first.** If the code expects a column the
+database does not have, requests that touch it fail. For example, the v0.1 code reads `User.avatarUrl`
+(added by `20261206130000_v0_1_features`); without that migration, Google sign-in fails with Prisma error P2022.
+
+## 4. Deploy
+
+Push to the branch Vercel watches, or run `vercel --prod`. Then open `APP_URL`, sign up, and create a task.
+Check **Runtime Logs** in Vercel if anything fails.
+
+## Reminders on a schedule
+
+`/api/cron/reminders` exports only `POST`. A Vercel schedule calls `GET`, so a schedule needs a `GET` export
+before it works. No delivery channel is configured yet, so the route returns 503 and claims nothing.
+Adding a channel (Web Push or email) is tracked in the roadmap.
+
+## Checks after deploying
+
+- `GET /` loads and shows the landing page.
+- Sign up, create a task, and complete it.
+- With Google configured: sign in with Google and check the profile picture loads.
+- Runtime errors: in Vercel, open **Runtime Logs** or run `get_runtime_errors` for the last 24 hours.

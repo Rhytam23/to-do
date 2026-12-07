@@ -50,7 +50,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             role="status"
-            className="pointer-events-auto flex animate-[toast-in_180ms_ease-out] items-center gap-3 rounded-lg bg-ink px-4 py-3 text-sm text-paper shadow-lg"
+            className="pointer-events-auto flex animate-[toast-in_180ms_ease-out] items-center gap-3 rounded-md bg-ink px-4 py-3 text-sm text-paper shadow-lg"
           >
             <span>{t.message}</span>
             {t.onAction && t.actionLabel && (

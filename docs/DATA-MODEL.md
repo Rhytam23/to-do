@@ -1,0 +1,67 @@
+# Data model
+
+The source of truth is `prisma/schema.prisma`. The DDL is in `prisma/migrations/*/migration.sql`.
+The database is PostgreSQL. Enum-like fields are plain strings validated by Zod (`src/types/schemas.ts`),
+so the schema does not depend on native database enums.
+
+## Migrations
+
+| Migration | What it does |
+|---|---|
+| `20261202120000_init_postgres` | Baseline PostgreSQL schema (users, sessions, projects, tasks, tags, checklists) |
+| `20261206130000_v0_1_features` | Additive: task progress and archive, checkpoints, categories, teams, invitations, phases, calendar events, import key, Google profile fields, targets. No `DROP` statements. |
+
+Apply with `npx prisma migrate deploy`. Builds do not run migrations. See [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Core tables
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `User` | `id`, `email` (unique), `name`, `passwordHash?`, `googleId?` (unique), `avatarUrl?`, `defaultView`, `defaultSort`, `weeklyTarget?`, `monthlyTarget?` | Google-only accounts have no `passwordHash` |
+| `Session` | `tokenHash` (unique), `expiresAt`, `userId` | Only the SHA-256 of the cookie token is stored |
+| `PasswordResetToken` | `tokenHash` (unique), `expiresAt`, `usedAt?` | One-time, 1 hour |
+| `Project` | `name`, `color`, `position`, `userId` | A list. Tasks with no project are in the Inbox. |
+| `Category` | `name`, `color`, unique (`userId`, `name`) | One category per task |
+| `Tag` / `TaskTag` | unique (`userId`, `name`) / composite key (`taskId`, `tagId`) | Tags are lower-cased |
+| `ChecklistItem` | `title`, `done`, `position`, `taskId` | Lightweight checklist inside a task |
+
+## Task
+
+`Task` holds the work. Important columns:
+
+| Column | Meaning |
+|---|---|
+| `projectId?`, `categoryId?`, `parentId?` | List, category, and parent task (subtasks) |
+| `dueAt?`, `dueHasTime` | Date-only or timed due date |
+| `priority` | `low`, `medium` or `high` |
+| `progress` | 0 to 100. 100 means completed. |
+| `completedAt?` | Set when completed; cleared when progress drops below 100 |
+| `archivedAt?` | Archived tasks are hidden from every view except Archived |
+| `deletedAt?` | Soft delete, so it can be undone |
+| `recurrence?` | `daily`, `weekly`, `monthly` or `yearly`. Completing rolls the due date forward. |
+| `reminderAt?`, `reminderSentAt?` | Reminder time and whether it was sent |
+| `importKey?` | Stable key for CSV re-import; unique per user |
+| `teamId?`, `assigneeId?` | Team task and its single assignee (a team member) |
+
+Indexes: `(userId, deletedAt, completedAt)`, `(userId, dueAt)`, `(userId, projectId, position)`,
+`(userId, archivedAt)`, `(teamId, deletedAt)`, `(parentId)`, and unique `(userId, importKey)`.
+
+`TaskCheckpoint` is the progress log for a personal task: `progress`, `note`, `authorId`, `createdAt`.
+
+## Teams (v0.1)
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `Team` | `name`, `description`, `createdById` | The creator becomes a Lead |
+| `TeamMembership` | `role` (`lead` or `member`), unique (`teamId`, `userId`) | The last Lead cannot be removed |
+| `TeamInvitation` | `email` (lower-cased), `status` (`pending`, `accepted`, `rejected`), `invitedUserId?` | Only the invited email can accept or reject |
+| `TeamPhase` | `name`, `targetDate?`, `status` (`completed`, `active`, `upcoming`), `position` | Roadmap |
+
+## Calendar
+
+`CalendarEvent` has `title`, `startsAt`, `endsAt?`, `allDay`, and an optional `taskId` link to a task planned into it.
+
+## Ownership rules
+
+Every personal query is scoped by `userId`. Team queries check membership before reading or writing, and
+return 404 to non-members. These rules are enforced in `src/services/`, not in the UI.

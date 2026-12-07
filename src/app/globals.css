@@ -3,35 +3,39 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens. Each semantic color is a CSS variable, so dark mode is one
- * block of overrides and components never mention raw colors.
+ * Design tokens: "the daybook". A cool ledger paper, ink-blue for everything that
+ * needs the reader's attention, and vermilion reserved for overdue work.
+ * Each semantic color is a CSS variable, so dark mode is one block of overrides
+ * and components never mention raw colors. Contrast figures are for body text.
  */
 :root {
-  --paper: #f3f5f2;      /* page background */
-  --paper-2: #e6ebe6;    /* hover and quiet fills */
-  --surface: #fbfcfb;    /* cards, inputs, sheets */
-  --ink: #16201c;        /* primary text */
-  --muted: #56645d;      /* secondary text, meta (5.6:1 on paper) */
-  --rule: #d6dfd9;       /* hairlines and borders */
-  --accent: #0d6b61;     /* the one accent: links, primary actions, focus */
-  --accent-hover: #0a5850;
-  --accent-soft: #d6ece6;
+  --paper: #edf0f2;      /* page background (cool ledger paper) */
+  --paper-2: #e1e6eb;    /* hover and quiet fills */
+  --surface: #f9fafb;    /* rows that float, inputs, menus, sheets */
+  --ink: #16202c;        /* primary text (14:1 on paper) */
+  --muted: #55606e;      /* secondary text and meta (5.4:1 on paper) */
+  --rule: #d2d9e1;       /* hairlines between rows and panel edges (decorative, 1.4:1) */
+  --edge: #7b8592;       /* control edges: inputs, outline buttons, checkbox rings (3.6:1 on surface, WCAG 1.4.11) */
+  --accent: #2148b8;     /* ink blue: links, primary actions, focus, progress (6.9:1 on surface) */
+  --accent-hover: #1a3b9a;
+  --accent-soft: #dde5f7;
   --on-accent: #ffffff;
-  --danger: #b3261e;
+  --danger: #b42318;     /* overdue only (6.4:1 on surface) */
 }
 
 html.dark {
-  --paper: #0d1311;
-  --paper-2: #17201d;
-  --surface: #131b18;
-  --ink: #e6eee9;
-  --muted: #9aaaa2;      /* 7:1 on paper */
-  --rule: #2a3732;
-  --accent: #5ccdb9;
-  --accent-hover: #7ddccb;
-  --accent-soft: #15322d;
-  --on-accent: #04201b;
-  --danger: #ff8f80;
+  --paper: #0e131a;
+  --paper-2: #18212c;
+  --surface: #141c26;
+  --ink: #e6ebf2;        /* 14:1 on paper */
+  --muted: #9aa6b5;      /* 7:1 on paper */
+  --rule: #283342;
+  --edge: #6f7d8e;       /* 4.1:1 on surface */
+  --accent: #8db0ff;
+  --accent-hover: #aac5ff;
+  --accent-soft: #1b2b4d;
+  --on-accent: #07142e;
+  --danger: #ff8a7a;
 }
 
 @theme {
@@ -44,6 +48,7 @@ html.dark {
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-rule: var(--rule);
+  --color-edge: var(--edge);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);

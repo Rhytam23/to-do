@@ -33,7 +33,10 @@ export function proxy(request: NextRequest) {
     url.searchParams.set("next", `${pathname}${search}`);
     return NextResponse.redirect(url);
   }
-  if (signedIn && AUTH_PAGES.includes(pathname)) {
+  // A cookie whose session no longer exists (signed out everywhere, or expired) would otherwise send
+  // /login -> /home -> /login forever. The protected layout adds ?expired=1 when it sends people back.
+  const sessionEnded = request.nextUrl.searchParams.has("expired");
+  if (signedIn && !sessionEnded && AUTH_PAGES.includes(pathname)) {
     return NextResponse.redirect(new URL("/home", request.url));
   }
   return NextResponse.next();

@@ -78,12 +78,12 @@ export function TaskItem({ task, draggable = false, showProject, onToggle, onOpe
         </span>
 
         {task.progress > 0 && task.progress < 100 && (
-          <span aria-hidden="true" className="mt-1.5 block h-1 w-full overflow-hidden rounded-full bg-paper-2">
-            <span className="block h-full rounded-full bg-accent" style={{ width: `${task.progress}%` }} />
+          <span aria-hidden="true" className="mt-2 block h-[3px] w-full overflow-hidden bg-rule">
+            <span className="block h-full bg-accent" style={{ width: `${task.progress}%` }} />
           </span>
         )}
 
-        <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted dark:text-muted">
+        <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-muted dark:text-muted">
           {due && (
             <span
               className={

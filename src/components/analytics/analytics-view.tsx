@@ -43,8 +43,8 @@ function ProgressBar({ label, done, target, detail }: { label: string; done: num
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
         <span className="font-medium text-ink">{label}</span>
         <span className="text-muted">
-          {target === null ? `${done} done, no target` : `${done} of ${target} · ${percent}%`}
-          {detail ? ` · ${detail}` : ""}
+          {target === null ? `${done} done, no target` : `${done} of ${target}, ${percent}%`}
+          {detail ? `, ${detail}` : ""}
         </span>
       </div>
       <div
