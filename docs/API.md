@@ -58,6 +58,7 @@ Sessions are a random token in an httpOnly cookie. The server stores only its SH
 | POST | `/api/tasks/:id/restore` | Undo a delete |
 | GET, POST | `/api/tasks/:id/checkpoints` | Progress log for a personal task. POST also sets the task's progress. |
 | POST | `/api/tasks/reorder` | Save a manual order for the visible list |
+| GET | `/api/tasks/similar?title=` | Earlier personal tasks with the same title (case-insensitive, trimmed). Returns `summary` (`count`, `lastDoneDaysAgo`, `priority`, `deadlineGapDays`) or `null`. Read-only. Used by the new-task hint (#58). |
 | POST | `/api/import` | CSV import (1 MB, 2000 rows, UTF-8). Duplicates are skipped or updated. |
 
 Progress rules: 100 completes the task. Setting progress below 100 clears `completedAt`. Reopening caps

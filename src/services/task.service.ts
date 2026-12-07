@@ -5,6 +5,7 @@ import { nextOccurrence } from "@/features/recurrence/recurrence";
 import { sortTasks } from "@/features/tasks/query";
 import { completionLabel, resolveCompletion } from "@/features/tasks/completion";
 import { slotPositionsFor } from "@/features/tasks/reorder";
+import { normalizeTitle, summarizeRepeats, type RepeatSummary } from "@/features/tasks/repeat";
 import type { Task, TaskQuery } from "@/types/task";
 import type { TaskCreateInput, TaskUpdateInput } from "@/types/schemas";
 
@@ -137,6 +138,35 @@ export async function listTasks(userId: string, query: TaskQuery): Promise<Task[
     take: 1000,
   });
   return sortTasks(rows.map(toTask), query.sort ?? "manual");
+}
+
+/**
+ * Earlier personal tasks with the same title (case-insensitive, trimmed), summarised for the
+ * "you've added this before" hint (issue #58). Read-only: nothing is created.
+ */
+export async function findRepeatSummary(
+  userId: string,
+  title: string,
+  now: Date = new Date(),
+): Promise<RepeatSummary | null> {
+  const key = normalizeTitle(title);
+  if (!key) return null;
+  const rows = await prisma.task.findMany({
+    where: {
+      userId,
+      ...PERSONAL,
+      parentId: null,
+      deletedAt: null,
+      title: { equals: key, mode: "insensitive" },
+    },
+    select: { title: true, createdAt: true, completedAt: true, priority: true, dueAt: true },
+    take: 500,
+  });
+  return summarizeRepeats(
+    title,
+    rows.map((r) => ({ ...r, priority: r.priority as Task["priority"] })),
+    now,
+  );
 }
 
 export async function getTask(userId: string, id: string): Promise<Task> {

@@ -60,6 +60,11 @@ export const taskUpdateSchema = z
   })
   .refine((v) => Object.keys(v).length > 0, "Nothing to update.");
 
+/** Query for GET /api/tasks/similar: the title the user is typing (issue #58). */
+export const repeatQuerySchema = z.object({
+  title: z.string().trim().min(1, "Title is required.").max(200),
+});
+
 export const reorderSchema = z.object({
   ids: z.array(z.string().min(1)).min(1).max(500),
 });

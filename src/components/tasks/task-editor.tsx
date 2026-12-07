@@ -15,6 +15,8 @@ import { CategoryPicker } from "@/components/categories/category-picker";
 import { CheckpointLog } from "./checkpoint-log";
 import { CompletionLabel } from "./completion-label";
 import { ProgressControl } from "./progress-control";
+import { RepeatHintPanel, useRepeatHint } from "./repeat-hint";
+import { dueDayForGap } from "@/features/tasks/repeat";
 
 export interface EditorTarget {
   /** Existing task to edit. Omit to create a new one. */
@@ -78,6 +80,7 @@ export function TaskEditor({ target, onClose }: Props) {
   useEffect(() => setSubtasks(existing?.subtasks ?? []), [existing]);
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+  const repeatHint = useRepeatHint(draft.title, !existing && !target.defaults?.parentId);
 
   const tagPreview = useMemo(
     () => [...new Set(draft.tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))],
@@ -249,6 +252,17 @@ export function TaskEditor({ target, onClose }: Props) {
           placeholder="What needs doing?"
           maxLength={200}
         />
+
+        {repeatHint && (
+          <RepeatHintPanel
+            hint={repeatHint}
+            onUse={() => {
+              set("priority", repeatHint.priority);
+              const day = dueDayForGap(repeatHint.deadlineGapDays, new Date());
+              if (day) set("date", day);
+            }}
+          />
+        )}
 
         {!existing && (
           <p className="text-xs text-muted" aria-live="polite">
