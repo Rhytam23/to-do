@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/http";
 import { clientTimeQuery } from "@/features/tasks/client-time";
@@ -8,7 +9,33 @@ import type { Task } from "@/types/task";
 import { DashboardTaskSection } from "./dashboard-task-section";
 import { EditorProvider } from "@/components/tasks/editor-context";
 
-/** Signed-in landing page: Today, Needs attention, Upcoming and Recently completed. */
+/**
+ * One cell of the summary row. The whole cell is a link to its list, so the count is also the way in.
+ * Numbers use the display face; the tone colours only the number, never the label.
+ */
+function SummaryStat({
+  label,
+  value,
+  href,
+  tone,
+}: {
+  label: string;
+  value: number;
+  href: string;
+  tone?: "accent" | "danger";
+}) {
+  const toneClass = tone === "danger" ? "text-danger" : tone === "accent" ? "text-accent" : "text-ink";
+  return (
+    <div className="bg-surface">
+      <Link href={href} className="block px-4 py-4 transition-colors hover:bg-paper-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+        <dt className="text-sm text-muted">{label}</dt>
+        <dd className={`mt-1 font-display text-3xl tabular-nums ${toneClass}`}>{value}</dd>
+      </Link>
+    </div>
+  );
+}
+
+/** Signed-in landing page: a summary row, then Today, Needs attention, Upcoming and Recently completed. */
 export function HomeView() {
   const [summary, setSummary] = useState<HomeSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +76,12 @@ export function HomeView() {
         {!summary && !error && <p className="text-sm text-muted">Loading your day…</p>}
         {summary && (
           <>
+            <dl className="mb-10 grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-rule bg-rule sm:grid-cols-4">
+              <SummaryStat label="Today" value={summary.today.total} href="/today" tone="accent" />
+              <SummaryStat label="Needs attention" value={summary.needsAttention.total} href="/needs-attention" tone="danger" />
+              <SummaryStat label="Upcoming" value={summary.upcoming.total} href="/upcoming" />
+              <SummaryStat label="Done this week" value={summary.recentlyCompleted.total} href="/completed" />
+            </dl>
             <DashboardTaskSection
               title="Today"
               total={summary.today.total}

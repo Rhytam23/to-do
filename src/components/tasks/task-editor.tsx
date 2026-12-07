@@ -250,6 +250,12 @@ export function TaskEditor({ target, onClose }: Props) {
           maxLength={200}
         />
 
+        {!existing && (
+          <p className="text-xs text-muted" aria-live="polite">
+            {filingSummary(draft)}
+          </p>
+        )}
+
         <TextArea
           label="Notes"
           value={draft.notes}
@@ -442,6 +448,21 @@ export function TaskEditor({ target, onClose }: Props) {
       )}
     </Sheet>
   );
+}
+
+/**
+ * A plain-language line under the title for new tasks, so the choices are visible before saving:
+ * "Medium priority, due Tue 8 Dec at 18:37." Built from the draft only; nothing is inferred.
+ */
+function filingSummary(draft: Pick<Draft, "priority" | "date" | "time">): string {
+  const priority = draft.priority.charAt(0).toUpperCase() + draft.priority.slice(1);
+  if (!draft.date) return `${priority} priority, no due date.`;
+  const day = new Date(`${draft.date}T00:00:00`);
+  if (Number.isNaN(day.getTime())) return `${priority} priority, no due date.`;
+  const dayText = day.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  return draft.time
+    ? `${priority} priority, due ${dayText} at ${draft.time}.`
+    : `${priority} priority, due ${dayText}.`;
 }
 
 export function priorityDot(p: Priority): string {
