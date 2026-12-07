@@ -11,6 +11,7 @@ import { useUserPrefs } from "@/components/layout/user-prefs";
 import { DEFAULT_SORTS, DEFAULT_VIEWS, NAME_MAX, type DefaultSort, type DefaultView } from "@/types/user";
 import { CategoriesSection } from "./categories-section";
 import { SettingsSection } from "./settings-section";
+import { ConnectSection } from "./connect-section";
 
 const VIEW_LABELS: Record<DefaultView, string> = { today: "Today", upcoming: "Upcoming", all: "All tasks", inbox: "Inbox" };
 const SORT_LABELS: Record<DefaultSort, string> = { manual: "Manual order", due: "Due date", priority: "Priority", created: "Date created", title: "Title" };
@@ -37,6 +38,9 @@ export function SettingsModal({ open, onClose, name, email }: { open: boolean; o
         </SettingsSection>
         <SettingsSection title="Account">
           <AccountForm name={name} email={email} />
+        </SettingsSection>
+        <SettingsSection title="Connect">
+          <ConnectSection email={email} />
         </SettingsSection>
         <CategoriesSection />
       </div>
