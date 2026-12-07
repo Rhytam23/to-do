@@ -32,6 +32,8 @@ function cookieOptions(expires: Date) {
 
 /** Creates a DB-backed session and sets the cookie. Only the hash of the token is stored. */
 export async function createSession(userId: string): Promise<void> {
+  // Drop sessions that have already expired, so the table does not grow forever.
+  await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   const token = newToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   await prisma.session.create({

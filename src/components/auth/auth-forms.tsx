@@ -6,6 +6,7 @@ import { Suspense, useState, type FormEvent, type ReactNode } from "react";
 import { TextInput } from "@/components/ui/field";
 import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import { ApiError, api } from "@/lib/http";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { forgotPasswordSchema, loginSchema, resetPasswordSchema, signupSchema } from "@/types/schemas";
 
 const GOOGLE_ERRORS: Record<string, string> = {
@@ -81,7 +82,7 @@ export function LoginForm() {
     try {
       await api("/api/auth/login", { method: "POST", body: parsed.data });
       const next = params.get("next");
-      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/home");
+      router.replace(safeNextPath(next));
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.fields) setErrors(err.fields);

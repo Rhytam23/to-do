@@ -42,10 +42,9 @@ export async function login(input: { email: string; password: string }): Promise
   // Always run a bcrypt compare so response time does not reveal whether the email exists.
   const ok = await verifyPassword(input.password, user?.passwordHash ?? DUMMY_HASH);
 
-  if (user && !user.passwordHash) {
-    throw errors.unauthorized("This account was created with Google. Use “Continue with Google”.");
-  }
-  if (!user || !ok) {
+  // Google-only accounts have no password hash. They get the same answer as a wrong password, so
+  // the response does not reveal which emails belong to Google sign-in accounts.
+  if (!user || !user.passwordHash || !ok) {
     throw errors.unauthorized("Email or password is incorrect.");
   }
   return { id: user.id, email: user.email, name: user.name };
