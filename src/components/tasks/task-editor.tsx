@@ -33,6 +33,8 @@ interface Draft {
   notes: string;
   date: string;
   time: string;
+  /** datetime-local value. Empty means the entry time. */
+  startAt: string;
   priority: Priority;
   projectId: string;
   categoryId: string | null;
@@ -51,6 +53,7 @@ function draftFrom(target: EditorTarget): Draft {
     notes: t?.notes ?? "",
     date: toDateInput(t?.dueAt ?? d.dueAt ?? null),
     time: t ? (t.dueHasTime ? toTimeInput(t.dueAt) : "") : d.dueHasTime ? toTimeInput(d.dueAt ?? null) : "",
+    startAt: toDateTimeInput(t?.startAt ?? null),
     priority: t?.priority ?? d.priority ?? "medium",
     projectId: t?.projectId ?? d.projectId ?? "",
     categoryId: t?.category?.id ?? null,
@@ -95,6 +98,7 @@ export function TaskEditor({ target, onClose }: Props) {
       categoryId: draft.categoryId,
       dueAt,
       dueHasTime,
+      startAt: fromDateTimeInput(draft.startAt),
       priority: draft.priority,
       recurrence: draft.recurrence || null,
       reminderAt: fromDateTimeInput(draft.reminder),
@@ -280,6 +284,15 @@ export function TaskEditor({ target, onClose }: Props) {
             hint={draft.date ? undefined : "Pick a date first"}
           />
         </div>
+
+        <TextInput
+          label="Start"
+          type="datetime-local"
+          value={draft.startAt}
+          onChange={(e) => set("startAt", e.target.value)}
+          error={errors.startAt}
+          hint={draft.startAt ? undefined : "Empty means the time you add the task"}
+        />
 
         <Field label="Priority" error={errors.priority}>
           {({ id }) => (

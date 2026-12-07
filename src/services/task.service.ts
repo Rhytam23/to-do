@@ -5,6 +5,7 @@ import { nextOccurrence } from "@/features/recurrence/recurrence";
 import { sortTasks } from "@/features/tasks/query";
 import { completionLabel, resolveCompletion } from "@/features/tasks/completion";
 import { slotPositionsFor } from "@/features/tasks/reorder";
+import { resolveStartAt } from "@/features/tasks/start";
 import type { Task, TaskQuery } from "@/types/task";
 import type { TaskCreateInput, TaskUpdateInput } from "@/types/schemas";
 
@@ -36,6 +37,7 @@ export function toTask(row: TaskRow): Task {
     notes: row.notes,
     dueAt: row.dueAt?.toISOString() ?? null,
     dueHasTime: row.dueHasTime,
+    startAt: row.startAt?.toISOString() ?? null,
     priority: row.priority as Task["priority"],
     completed: row.completedAt !== null,
     completedAt: row.completedAt?.toISOString() ?? null,
@@ -149,6 +151,7 @@ export async function getTask(userId: string, id: string): Promise<Task> {
 }
 
 export async function createTask(userId: string, input: TaskCreateInput): Promise<Task> {
+  const now = new Date();
   await assertOwnedProject(userId, input.projectId);
   await assertOwnedCategory(userId, input.categoryId);
 
@@ -184,6 +187,7 @@ export async function createTask(userId: string, input: TaskCreateInput): Promis
         parentId: input.parentId ?? null,
         dueAt: input.dueAt ? new Date(input.dueAt) : null,
         dueHasTime: input.dueHasTime ?? false,
+        startAt: resolveStartAt(input.startAt, now),
         priority: input.priority ?? "medium",
         recurrence: input.recurrence ?? null,
         reminderAt: input.reminderAt ? new Date(input.reminderAt) : null,
@@ -213,6 +217,7 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
   if (input.categoryId !== undefined) data.categoryId = input.categoryId;
   if (input.dueAt !== undefined) data.dueAt = input.dueAt ? new Date(input.dueAt) : null;
   if (input.dueHasTime !== undefined) data.dueHasTime = input.dueHasTime;
+  if (input.startAt !== undefined) data.startAt = resolveStartAt(input.startAt, existing.createdAt);
   if (input.priority !== undefined) data.priority = input.priority;
   if (input.recurrence !== undefined) data.recurrence = input.recurrence;
   if (input.reminderAt !== undefined) {
