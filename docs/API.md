@@ -18,6 +18,7 @@ Every error has one shape:
 | 403 | `FORBIDDEN` | Signed in, but the role does not allow the action (for example, a non-assignee changing progress) |
 | 404 | `NOT_FOUND` | Missing, or not visible to this user. Team routes return 404 for non-members so they do not reveal that a team exists. |
 | 409 | `CONFLICT` | Duplicate or state clash (for example, the last Lead cannot leave a team) |
+| 429 | `RATE_LIMITED` | Too many attempts on login, signup, forgot-password or reset-password. The message gives the wait in minutes. |
 | 422 | `VALIDATION_ERROR` | Input failed validation; `fields` lists per-field messages |
 | 503 | (varies) | Feature disabled or not configured (cron without `CRON_SECRET`, reminder delivery without a channel) |
 
