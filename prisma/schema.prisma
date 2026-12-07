@@ -51,6 +51,13 @@ model Session {
   @@index([userId])
 }
 
+/// Fixed-window attempt counters for rate limiting (see src/services/rate-limit.service.ts).
+model RateLimit {
+  key         String   @id
+  count       Int
+  windowStart DateTime
+}
+
 model PasswordResetToken {
   id        String    @id @default(cuid())
   userId    String

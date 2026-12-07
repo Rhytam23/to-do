@@ -13,6 +13,10 @@ so the schema does not depend on native database enums.
 
 Apply with `npx prisma migrate deploy`. Builds do not run migrations. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
+## Rate limiting
+
+`RateLimit` (`key` primary key, `count`, `windowStart`) stores fixed-window attempt counters for the auth routes (issue #25, migration `20261208120000_rate_limit`). Rows are not deleted; a key is reset in place when its window ends. The table is not user data and has no foreign keys.
+
 ## Core tables
 
 | Table | Key columns | Notes |

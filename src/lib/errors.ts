@@ -5,6 +5,7 @@ export type ErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
+  | "RATE_LIMITED"
   | "INTERNAL_ERROR";
 
 /** An error that is safe to show to the client. Anything else becomes INTERNAL_ERROR. */
@@ -30,4 +31,5 @@ export const errors = {
     new AppError(401, "UNAUTHORIZED", message),
   notFound: (what = "Item") => new AppError(404, "NOT_FOUND", `${what} was not found.`),
   conflict: (message: string) => new AppError(409, "CONFLICT", message),
+  tooMany: (message: string) => new AppError(429, "RATE_LIMITED", message),
 };
