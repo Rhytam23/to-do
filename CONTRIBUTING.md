@@ -48,6 +48,12 @@ Do not edit an applied migration.
 - Link issues with `Closes #n` or `Refs #n`.
 - Describe what you verified and what you did not.
 
-## Issues
+## Issues and pull requests
 
-Work is tracked as GitHub issues, grouped by milestone (for example `v0.1`) and labelled by area.
+The full lifecycle, labels, branch names, review and merge rules are in [docs/WORKFLOW.md](docs/WORKFLOW.md). The short version:
+
+- Create an issue before you change any file, and put `Closes #n` in the PR description.
+- Work on a branch named `<type>/<issue>-<description>`, created from `origin/main`. Never push to `main`.
+- An issue closes only when its PR merges. Do not close issues by hand.
+
+See [STARTUP.md](STARTUP.md) for the operating rules.
