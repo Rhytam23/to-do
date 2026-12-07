@@ -16,7 +16,7 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Prisma and PostgreSQL
 - **Teams (v0.1):** rosters with Lead and Member roles, invitations by email, team tasks with one assignee, and a roadmap of phases.
 - **Calendar and analytics:** a planning calendar with task links, and weekly and monthly completion targets.
 - **CSV import** with column mapping and duplicate handling.
-- **Accounts:** email and password, or Google sign-in when configured. Password reset with one-time links.
+- **Accounts:** email and password, or Google sign-in when configured. Password reset links are single-use, but they are not yet delivered by email (see Known limits).
 
 The design system is described in [docs/DESIGN.md](docs/DESIGN.md).
 
@@ -56,8 +56,16 @@ In development, password-reset links are printed to the server console (`[mailer
 | [docs/DATA-MODEL.md](docs/DATA-MODEL.md) | Tables, columns, migrations and ownership rules |
 | [docs/API.md](docs/API.md) | Every route, its method, and the error shape |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Vercel setup, environment variables, migrations and checks |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Node version, environment, database setup, scripts, debugging |
+| [docs/TESTING.md](docs/TESTING.md) | Test layers, layout, what is and is not covered |
+| [docs/SECURITY.md](docs/SECURITY.md) | Authentication, authorization, headers, open gaps |
+| [docs/WORKFLOW.md](docs/WORKFLOW.md) | Issue, branch, PR and merge lifecycle |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision records |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Priorities and planned work, linked to issues |
+| [docs/RELEASE.md](docs/RELEASE.md) | Versioning, release steps, migration order, rollback |
 | [docs/DESIGN.md](docs/DESIGN.md) | Colour, type, shape, motion and the checklist for new screens |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, checks before a change, and where code goes |
+| [STARTUP.md](STARTUP.md) | Operating rules for developers and AI agents. Read first. |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each release, and what was not verified |
 | [PLAN.md](PLAN.md) | The original build plan (historical) |
 | [AGENTS.md](AGENTS.md) | Notes for AI coding agents working on this repo |
@@ -78,10 +86,17 @@ src/
 tests/                 Vitest unit tests
 ```
 
+## Contributing
+
+Work starts with a GitHub issue. Create or find one before you change a file, work on a branch named `<type>/<issue>-<description>`, and open a PR that contains `Closes #<issue>`. The issue closes when the PR merges.
+
+Read [STARTUP.md](STARTUP.md) for the rules and [CONTRIBUTING.md](CONTRIBUTING.md) for the checks. The workflow is in [docs/WORKFLOW.md](docs/WORKFLOW.md).
+
 ## Known limits
 
 - **Reminders** fire only while a tab is open. The server reminder route is ready but has no delivery channel yet.
-- **Invitation and password-reset emails** are not delivered. The mailer only logs to the console.
+- **Invitation and password-reset emails** are not delivered. The mailer only logs to the console, so reset links appear in server logs (issue [#30](https://github.com/Rhytam23/to-do/issues/30)).
+- **No rate limiting** on login, signup or password reset yet (issue [#25](https://github.com/Rhytam23/to-do/issues/25)).
 - **Drag-and-drop** is covered by type checks and unit tests for the ordering rules, but not yet by a browser test.
 - **Team features and the newest analytics, calendar and import code** were merged without a database-backed test run. See [CHANGELOG.md](CHANGELOG.md).
 - **Preview deployments** cannot complete Google sign-in unless their URL is added to the Google OAuth client.
