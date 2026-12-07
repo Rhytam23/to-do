@@ -1,0 +1,33 @@
+name: PR checks
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+# Read-only. The job reads the PR body and the issue. It checks out only the base commit, never PR code,
+# and uses no secrets beyond the automatic GITHUB_TOKEN.
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  closing-reference:
+    name: Closing issue reference
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Check out the base commit only: the checker must come from main, never from the PR head.
+      - name: Check out the base commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Check the PR links an issue and targets main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
+        run: node scripts/pr-reference.mjs
