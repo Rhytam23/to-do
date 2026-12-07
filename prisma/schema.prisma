@@ -95,6 +95,8 @@ model Task {
   priority       String    @default("medium") // low | medium | high
   completedAt    DateTime?
   startAt        DateTime? @default(now()) // when work started; the entry time when left empty
+  completionRecordedAt DateTime? // when the finish was entered (differs from completedAt when back-entered)
+  completionBackdated Boolean @default(false) // true when the user entered a past finish date
   position       Int       @default(0)
   recurrence     String? // daily | weekly | monthly | yearly
   reminderAt     DateTime?

@@ -6,6 +6,7 @@ import { TextArea, TextInput, Field } from "@/components/ui/field";
 import { btnDanger, btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from "@/components/ui/styles";
 import { api, ApiError } from "@/lib/http";
 import { fromDateTimeInput, fromLocalParts, toDateInput, toDateTimeInput, toTimeInput } from "@/lib/dates";
+import { finishInstantForDay } from "@/features/tasks/backdating";
 import { emitTasksChanged, useProjects } from "@/hooks/use-projects";
 import { useToast } from "@/components/ui/toast";
 import { RECURRENCE_LABELS } from "@/features/recurrence/recurrence";
@@ -35,6 +36,8 @@ interface Draft {
   time: string;
   /** datetime-local value. Empty means the entry time. */
   startAt: string;
+  /** Finish day (YYYY-MM-DD). Only used for completed tasks, to enter a past finish date. */
+  finishedOn: string;
   priority: Priority;
   projectId: string;
   categoryId: string | null;
@@ -54,6 +57,7 @@ function draftFrom(target: EditorTarget): Draft {
     date: toDateInput(t?.dueAt ?? d.dueAt ?? null),
     time: t ? (t.dueHasTime ? toTimeInput(t.dueAt) : "") : d.dueHasTime ? toTimeInput(d.dueAt ?? null) : "",
     startAt: toDateTimeInput(t?.startAt ?? null),
+    finishedOn: toDateInput(t?.completedAt ?? null),
     priority: t?.priority ?? d.priority ?? "medium",
     projectId: t?.projectId ?? d.projectId ?? "",
     categoryId: t?.category?.id ?? null,
@@ -114,13 +118,38 @@ export function TaskEditor({ target, onClose }: Props) {
       return;
     }
 
+    // A back-entered finish date (issue #57). Checked here first so nothing is saved when it is wrong.
+    let finishAt: string | null = null;
+    // Empty, or the stored day, means no change to the finish date.
+    if (
+      existing &&
+      finishDateApplies(existing, draft) &&
+      draft.finishedOn &&
+      draft.finishedOn !== toDateInput(existing.completedAt)
+    ) {
+      const result = finishInstantForDay(
+        draft.finishedOn,
+        existing.startAt ? new Date(existing.startAt) : null,
+        new Date(),
+      );
+      if ("error" in result) {
+        setErrors({ completedAt: result.error });
+        return;
+      }
+      finishAt = result.at.toISOString();
+    }
+
     setSaving(true);
     try {
       if (existing) {
         await api(`/api/tasks/${existing.id}`, { method: "PATCH", body: payload });
         // Progress has its own PATCH. Reaching 100 completes the task on the server.
-        if (draft.progress !== existing.progress) {
-          await api(`/api/tasks/${existing.id}`, { method: "PATCH", body: { progress: draft.progress } });
+        // A back-entered finish date travels with that PATCH, because it needs progress 100.
+        if (draft.progress !== existing.progress || finishAt) {
+          await api(`/api/tasks/${existing.id}`, {
+            method: "PATCH",
+            body: finishAt ? { progress: draft.progress, completedAt: finishAt } : { progress: draft.progress },
+          });
         }
         toast.show("Task saved");
       } else {
@@ -294,6 +323,19 @@ export function TaskEditor({ target, onClose }: Props) {
           hint={draft.startAt ? undefined : "Empty means the time you add the task"}
         />
 
+        {existing && finishDateApplies(existing, draft) && (
+          <TextInput
+            label="Finished on"
+            type="date"
+            value={draft.finishedOn}
+            onChange={(e) => set("finishedOn", e.target.value)}
+            min={existing.startAt ? toDateInput(existing.startAt) : undefined}
+            max={toDateInput(new Date().toISOString())}
+            error={errors.completedAt}
+            hint="Enter a past date if you finished before today."
+          />
+        )}
+
         <Field label="Priority" error={errors.priority}>
           {({ id }) => (
             <div id={id} role="radiogroup" aria-label="Priority" className="flex gap-2">
@@ -461,6 +503,11 @@ export function TaskEditor({ target, onClose }: Props) {
       )}
     </Sheet>
   );
+}
+
+/** The finish date can be entered for a completed, non-recurring task (issue #57). */
+function finishDateApplies(task: Task, draft: Pick<Draft, "progress">): boolean {
+  return !task.recurrence && draft.progress === 100;
 }
 
 /**
