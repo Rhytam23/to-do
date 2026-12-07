@@ -1,0 +1,8 @@
+import type { Metadata } from "next";
+import { TaskView } from "@/components/tasks/task-view";
+
+export const metadata: Metadata = { title: "Archived" };
+
+export default function Page() {
+  return <TaskView view="archived" />;
+}

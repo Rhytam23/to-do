@@ -83,6 +83,27 @@ body {
 /* The one orchestrated moment: the page heading and list settle in on load. */
 .settle { animation: settle 360ms ease-out both; }
 
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes digits-in {
+  from { opacity: 0; letter-spacing: 0.12em; }
+  to { opacity: 1; letter-spacing: -0.02em; }
+}
+
+/*
+ * Restrained motion for the public and auth pages. Everything is inside the no-preference query,
+ * so people who ask for reduced motion get static pages and never see content start hidden.
+ * Each animation is 320 ms or less, and the landing page's last delay keeps the total under 600 ms.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .auth-card { animation: rise-in 300ms ease-out both; }
+  .reveal { animation: rise-in 320ms ease-out both; }
+  .not-found-code { animation: digits-in 480ms ease-out both; }
+  .not-found-card { animation: rise-in 320ms ease-out 120ms both; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

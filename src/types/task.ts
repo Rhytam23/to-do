@@ -10,6 +10,12 @@ export interface ChecklistItem {
   done: boolean;
 }
 
+export interface TaskCategory {
+  id: string;
+  name: string;
+  color: string;
+}
+
 export interface SubtaskSummary {
   id: string;
   title: string;
@@ -28,6 +34,15 @@ export interface Task {
   priority: Priority;
   completed: boolean;
   completedAt: string | null;
+  /** Derived from completedAt and the due date. Null while open or undated. */
+  completionLabel: "on_time" | "late" | null;
+  /** 0-100. 100 means completed. Reopening caps it at 99. */
+  progress: number;
+  archived: boolean;
+  category: TaskCategory | null;
+  /** Non-null for team tasks. Personal views never return them. */
+  teamId: string | null;
+  assigneeId: string | null;
   position: number;
   recurrence: Recurrence | null;
   reminderAt: string | null;
@@ -56,7 +71,10 @@ export interface TaskQuery {
   /** Only tasks with no due date. */
   noDue?: boolean;
   sort?: TaskSort;
+  /** true = only archived tasks (Archived view). Other views never include archived tasks. */
+  archived?: boolean;
+  categoryId?: string;
 }
 
 /** Named views in the sidebar. They map to TaskQuery values in the client. */
-export type ViewKey = "today" | "upcoming" | "all" | "completed" | "inbox" | `project:${string}`;
+export type ViewKey = "today" | "upcoming" | "all" | "completed" | "inbox" | "archived" | `project:${string}`;

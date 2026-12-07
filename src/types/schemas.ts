@@ -32,6 +32,7 @@ const taskFields = {
   reminderAt: isoDateTime.nullable(),
   tags: z.array(tagName).max(20, "Use at most 20 tags."),
   checklist: z.array(checklistItem).max(100, "Use at most 100 checklist items."),
+  categoryId: z.string().min(1).nullable(),
 };
 
 export const taskCreateSchema = z.object({
@@ -46,12 +47,17 @@ export const taskCreateSchema = z.object({
   reminderAt: taskFields.reminderAt.optional(),
   tags: taskFields.tags.optional(),
   checklist: taskFields.checklist.optional(),
+  categoryId: taskFields.categoryId.optional(),
 });
 
 export const taskUpdateSchema = z
   .object(taskFields)
   .partial()
-  .extend({ completed: z.boolean().optional() })
+  .extend({
+    completed: z.boolean().optional(),
+    progress: z.number().int("Progress must be a whole number.").min(0).max(100).optional(),
+    archived: z.boolean().optional(),
+  })
   .refine((v) => Object.keys(v).length > 0, "Nothing to update.");
 
 export const reorderSchema = z.object({
@@ -68,6 +74,18 @@ export const taskQuerySchema = z.object({
   dueTo: isoDateTime.optional(),
   noDue: z.enum(["true", "false"]).optional().transform((v) => v === "true"),
   sort: z.enum(["manual", "due", "priority", "created", "title"]).optional(),
+  archived: z.enum(["true", "false"]).optional().transform((v) => v === "true"),
+  categoryId: z.string().min(1).max(64).optional(),
+});
+
+/**
+ * Client clock for "overdue" and "today". The server never guesses the user's timezone.
+ * dayStart and dayEnd are the start of the client's local day and of the next one.
+ */
+export const clientTimeSchema = z.object({
+  now: isoDateTime,
+  dayStart: isoDateTime,
+  dayEnd: isoDateTime,
 });
 
 export const projectSchema = z.object({

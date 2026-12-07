@@ -9,10 +9,10 @@ export const metadata: Metadata = {
   description: "A fast, minimal task manager. Type a task the way you'd say it, and see today at a glance.",
 };
 
-/** Public landing page. Signed-in users go straight to their tasks. */
+/** Public landing page. Signed-in users go straight to their home dashboard. */
 export default async function Home() {
   const user = await getCurrentUser();
-  if (user) redirect("/today");
+  if (user) redirect("/home");
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -31,14 +31,14 @@ export default async function Home() {
       <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-5 sm:px-8">
         <section className="grid items-center gap-12 py-16 md:grid-cols-[1.1fr_1fr] md:py-24">
           <div>
-            <h1 className="font-display text-5xl leading-[1.05] tracking-tight text-ink sm:text-6xl">
+            <h1 className="reveal font-display text-5xl leading-[1.05] tracking-tight text-ink sm:text-6xl">
               Write your day down, then get on with it.
             </h1>
-            <p className="mt-6 max-w-md text-lg leading-relaxed text-muted">
+            <p className="reveal mt-6 max-w-md text-lg leading-relaxed text-muted" style={{ animationDelay: "120ms" }}>
               Type a task the way you&apos;d say it: &ldquo;Pay rent tomorrow 5pm !high&rdquo;.
               To-Do understands the date, the time and the priority, and shows you what&apos;s due today.
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            <div className="reveal mt-8 flex flex-wrap items-center gap-3" style={{ animationDelay: "220ms" }}>
               <Link href="/signup" className={btnPrimary}>
                 Create a free account
               </Link>
@@ -48,7 +48,7 @@ export default async function Home() {
             </div>
           </div>
 
-          <figure aria-label="Example of the task list" className="rounded-xl border border-rule bg-surface p-6">
+          <figure aria-label="Example of the task list" className="reveal rounded-xl border border-rule bg-surface p-6" style={{ animationDelay: "260ms" }}>
             <figcaption className="mb-4 text-sm text-muted">Wednesday, December 2</figcaption>
             <ul className="divide-y divide-rule" aria-hidden="true">
               <li className="flex items-center gap-3 py-3">

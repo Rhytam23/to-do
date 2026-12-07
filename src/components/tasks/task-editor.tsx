@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Modal } from "@/components/ui/modal";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { Sheet } from "@/components/ui/sheet";
 import { TextArea, TextInput, Field } from "@/components/ui/field";
-import { btnDanger, btnGhost, btnPrimary, btnSecondary, inputClass } from "@/components/ui/styles";
+import { btnDanger, btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from "@/components/ui/styles";
 import { api, ApiError } from "@/lib/http";
 import { fromDateTimeInput, fromLocalParts, toDateInput, toDateTimeInput, toTimeInput } from "@/lib/dates";
 import { emitTasksChanged, useProjects } from "@/hooks/use-projects";
@@ -11,6 +11,10 @@ import { useToast } from "@/components/ui/toast";
 import { RECURRENCE_LABELS } from "@/features/recurrence/recurrence";
 import { PRIORITIES, RECURRENCES, type ChecklistItem, type Priority, type Recurrence, type Task } from "@/types/task";
 import { taskCreateSchema } from "@/types/schemas";
+import { CategoryPicker } from "@/components/categories/category-picker";
+import { CheckpointLog } from "./checkpoint-log";
+import { CompletionLabel } from "./completion-label";
+import { ProgressControl } from "./progress-control";
 
 export interface EditorTarget {
   /** Existing task to edit. Omit to create a new one. */
@@ -31,10 +35,12 @@ interface Draft {
   time: string;
   priority: Priority;
   projectId: string;
+  categoryId: string | null;
   tags: string;
   recurrence: Recurrence | "";
   reminder: string;
   checklist: ChecklistItem[];
+  progress: number;
 }
 
 function draftFrom(target: EditorTarget): Draft {
@@ -47,18 +53,21 @@ function draftFrom(target: EditorTarget): Draft {
     time: t ? (t.dueHasTime ? toTimeInput(t.dueAt) : "") : d.dueHasTime ? toTimeInput(d.dueAt ?? null) : "",
     priority: t?.priority ?? d.priority ?? "medium",
     projectId: t?.projectId ?? d.projectId ?? "",
+    categoryId: t?.category?.id ?? null,
     tags: t?.tags.join(", ") ?? "",
     recurrence: t?.recurrence ?? "",
     reminder: toDateTimeInput(t?.reminderAt ?? null),
     checklist: t?.checklist ?? [],
+    progress: t?.progress ?? 0,
   };
 }
 
-/** Full task editor: every field from the brief, plus subtasks and checklist. */
+/** Full task editor: every field from the brief, plus subtasks, checklist, progress and archive. */
 export function TaskEditor({ target, onClose }: Props) {
   const { projects } = useProjects();
   const toast = useToast();
   const existing = target.task;
+  const categoryLabelId = useId();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(target));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -83,6 +92,7 @@ export function TaskEditor({ target, onClose }: Props) {
       title: draft.title,
       notes: draft.notes,
       projectId: draft.projectId || null,
+      categoryId: draft.categoryId,
       dueAt,
       dueHasTime,
       priority: draft.priority,
@@ -104,6 +114,10 @@ export function TaskEditor({ target, onClose }: Props) {
     try {
       if (existing) {
         await api(`/api/tasks/${existing.id}`, { method: "PATCH", body: payload });
+        // Progress has its own PATCH. Reaching 100 completes the task on the server.
+        if (draft.progress !== existing.progress) {
+          await api(`/api/tasks/${existing.id}`, { method: "PATCH", body: { progress: draft.progress } });
+        }
         toast.show("Task saved");
       } else {
         await api("/api/tasks", {
@@ -117,6 +131,22 @@ export function TaskEditor({ target, onClose }: Props) {
     } catch (err) {
       if (err instanceof ApiError && err.fields) setErrors(err.fields);
       else toast.show(err instanceof Error ? err.message : "Could not save the task.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Archives or restores the task, then closes the editor so the current list refreshes. */
+  async function setArchived(archived: boolean) {
+    if (!existing) return;
+    setSaving(true);
+    try {
+      await api(`/api/tasks/${existing.id}`, { method: "PATCH", body: { archived } });
+      toast.show(archived ? "Task archived" : "Task restored");
+      emitTasksChanged();
+      onClose();
+    } catch (err) {
+      toast.show(err instanceof Error ? err.message : "Could not update the task.");
     } finally {
       setSaving(false);
     }
@@ -169,20 +199,28 @@ export function TaskEditor({ target, onClose }: Props) {
   const title = existing ? "Edit task" : target.defaults?.parentId ? "New subtask" : "New task";
 
   return (
-    <Modal
+    <Sheet
       open
       onClose={onClose}
       title={title}
-      widthClass="max-w-2xl"
       footer={
         <>
-          {existing ? (
-            <button type="button" onClick={removeTask} className={btnDanger}>
-              Delete
-            </button>
-          ) : (
-            <span />
-          )}
+          <div className="flex flex-wrap gap-1">
+            {existing && (
+              <button type="button" onClick={removeTask} className={btnDanger}>
+                Delete
+              </button>
+            )}
+            {existing && (existing.archived ? (
+              <button type="button" onClick={() => setArchived(false)} disabled={saving} className={btnGhost}>
+                Restore
+              </button>
+            ) : (
+              <button type="button" onClick={() => setArchived(true)} disabled={saving} className={btnGhost}>
+                Archive
+              </button>
+            ))}
+          </div>
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className={btnSecondary}>
               Cancel
@@ -194,6 +232,13 @@ export function TaskEditor({ target, onClose }: Props) {
         </>
       }
     >
+      {existing && (existing.completed || existing.archived) && (
+        <div className="mb-4 flex flex-wrap gap-x-3 text-xs text-muted dark:text-muted">
+          {existing.archived && <span className="font-medium">This task is archived.</span>}
+          <CompletionLabel task={existing} />
+        </div>
+      )}
+
       <form id="task-form" onSubmit={submit} noValidate className="space-y-5">
         <TextInput
           label="Title"
@@ -254,7 +299,7 @@ export function TaskEditor({ target, onClose }: Props) {
           )}
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <Field label="List">
             {({ id }) => (
               <select id={id} value={draft.projectId} onChange={(e) => set("projectId", e.target.value)} className={inputClass}>
@@ -267,6 +312,10 @@ export function TaskEditor({ target, onClose }: Props) {
               </select>
             )}
           </Field>
+          <div role="group" aria-labelledby={categoryLabelId}>
+            <p id={categoryLabelId} className={labelClass}>Category</p>
+            <CategoryPicker value={draft.categoryId} onChange={(categoryId) => set("categoryId", categoryId)} />
+          </div>
           <Field label="Repeats">
             {({ id }) => (
               <select
@@ -384,7 +433,14 @@ export function TaskEditor({ target, onClose }: Props) {
           </fieldset>
         )}
       </form>
-    </Modal>
+
+      {existing && (
+        <div className="mt-5 space-y-5 border-t border-rule pt-5 dark:border-rule">
+          <ProgressControl value={draft.progress} onChange={(progress) => set("progress", progress)} />
+          <CheckpointLog taskId={existing.id} currentProgress={existing.progress} />
+        </div>
+      )}
+    </Sheet>
   );
 }
 

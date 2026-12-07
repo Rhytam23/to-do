@@ -6,6 +6,7 @@ import { formatDue } from "@/lib/dates";
 import { RECURRENCE_LABELS } from "@/features/recurrence/recurrence";
 import type { Task } from "@/types/task";
 import { priorityDot } from "./task-editor";
+import { CompletionLabel } from "./completion-label";
 
 interface Props {
   task: Task;
@@ -76,6 +77,12 @@ export function TaskItem({ task, draggable = false, showProject, onToggle, onOpe
           </span>
         </span>
 
+        {task.progress > 0 && task.progress < 100 && (
+          <span aria-hidden="true" className="mt-1.5 block h-1 w-full overflow-hidden rounded-full bg-paper-2">
+            <span className="block h-full rounded-full bg-accent" style={{ width: `${task.progress}%` }} />
+          </span>
+        )}
+
         <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted dark:text-muted">
           {due && (
             <span
@@ -96,6 +103,9 @@ export function TaskItem({ task, draggable = false, showProject, onToggle, onOpe
               <span className="sr-only">{RECURRENCE_LABELS[task.recurrence]}</span>
             </span>
           )}
+          <CompletionLabel task={task} />
+          {task.progress > 0 && task.progress < 100 && <span>{task.progress}% done</span>}
+          {task.archived && <span>Archived</span>}
           {task.reminderAt && !task.completed && <span>Reminder set</span>}
           {task.subtasks.length > 0 && <span>{doneSubtasks}/{task.subtasks.length} subtasks</span>}
           {task.checklist.length > 0 && <span>☑ {doneChecklist}/{task.checklist.length}</span>}

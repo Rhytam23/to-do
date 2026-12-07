@@ -23,7 +23,7 @@ function zodFields(error: { issues: { path: PropertyKey[]; message: string }[] }
 
 function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
   return (
-    <div className="w-full max-w-sm animate-[sheet-in_250ms_ease-out] rounded-2xl border border-rule bg-surface p-7 shadow-sm dark:border-rule dark:bg-surface">
+    <div className="auth-card w-full max-w-sm rounded-2xl border border-rule bg-surface p-7 shadow-sm dark:border-rule dark:bg-surface">
       <h1 className="font-display text-4xl font-normal tracking-tight">{title}</h1>
       <p className="mt-1 text-sm text-muted dark:text-muted">{subtitle}</p>
       <div className="mt-6">{children}</div>
@@ -81,7 +81,7 @@ export function LoginForm() {
     try {
       await api("/api/auth/login", { method: "POST", body: parsed.data });
       const next = params.get("next");
-      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/today");
+      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/home");
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.fields) setErrors(err.fields);
@@ -134,7 +134,7 @@ export function SignupForm() {
     setBusy(true);
     try {
       await api("/api/auth/signup", { method: "POST", body: parsed.data });
-      router.replace("/today");
+      router.replace("/home");
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.fields) setErrors(err.fields);

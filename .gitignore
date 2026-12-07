@@ -45,3 +45,6 @@ next-env.d.ts
 # local SQLite databases (contain user data)
 *.db
 *.db-journal
+
+# local agent worktrees (not project content)
+/.claude/

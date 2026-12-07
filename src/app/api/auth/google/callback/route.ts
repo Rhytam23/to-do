@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     const profile = await fetchGoogleProfile(code);
     const user = await signInWithGoogle(profile);
     await createSession(user.id);
-    return NextResponse.redirect(`${appUrl()}/today`);
+    return NextResponse.redirect(`${appUrl()}/home`);
   } catch (err) {
     console.error("[google] sign-in failed", err);
     return fail("google_failed");
