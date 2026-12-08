@@ -82,7 +82,7 @@ progress at 99. Completing a recurring task rolls it forward and resets progress
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/dashboard/home` | Today, Needs attention, Upcoming and Recently completed |
+| GET | `/api/dashboard/home` | Do first order, Today, Needs attention, Upcoming and Recently completed |
 | GET | `/api/dashboard/needs-attention` | Overdue tasks, oldest first. Timed tasks are overdue once their time passes; date-only tasks from the start of the next local day. |
 | GET | `/api/analytics` | Completions per week and month against targets |
 | PATCH | `/api/analytics/targets` | Save weekly and monthly targets |

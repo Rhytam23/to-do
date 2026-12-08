@@ -6,7 +6,13 @@ export interface DashboardSection {
   tasks: Task[];
 }
 
+export interface DoFirstSection extends DashboardSection {
+  /** Short reason per task id, for the tasks listed in this section. */
+  reasons: Record<string, string>;
+}
+
 export interface HomeSummary {
+  doFirst: DoFirstSection;
   today: DashboardSection;
   needsAttention: DashboardSection;
   upcoming: DashboardSection;

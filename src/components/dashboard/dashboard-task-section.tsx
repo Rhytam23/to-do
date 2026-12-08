@@ -13,6 +13,7 @@ export function DashboardTaskSection({
   viewAllHref,
   emptyText,
   hideWhenEmpty = false,
+  reasons,
   onToggle,
 }: {
   title: string;
@@ -21,6 +22,8 @@ export function DashboardTaskSection({
   viewAllHref: string;
   emptyText: string;
   hideWhenEmpty?: boolean;
+  /** Optional short reason per task id, used by the Do first section. */
+  reasons?: Record<string, string>;
   onToggle: (task: Task) => void;
 }) {
   const { openEditor } = useEditor();
@@ -41,7 +44,13 @@ export function DashboardTaskSection({
       ) : (
         <ul>
           {tasks.map((task) => (
-            <TaskItem key={task.id} task={task} onToggle={onToggle} onOpen={(t) => openEditor({ task: t })} />
+            <TaskItem
+              key={task.id}
+              task={task}
+              reason={reasons?.[task.id]}
+              onToggle={onToggle}
+              onOpen={(t) => openEditor({ task: t })}
+            />
           ))}
         </ul>
       )}
