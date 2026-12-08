@@ -5,7 +5,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { TextArea, TextInput, Field } from "@/components/ui/field";
 import { btnDanger, btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from "@/components/ui/styles";
 import { api, ApiError } from "@/lib/http";
-import { fromDateTimeInput, fromLocalParts, toDateInput, toDateTimeInput, toTimeInput } from "@/lib/dates";
+import { fromDateTimeInput, fromLocalParts, startOfToday, toDateInput, toDateTimeInput, toTimeInput } from "@/lib/dates";
 import { emitTasksChanged, useProjects } from "@/hooks/use-projects";
 import { useToast } from "@/components/ui/toast";
 import { RECURRENCE_LABELS } from "@/features/recurrence/recurrence";
@@ -15,6 +15,7 @@ import { CategoryPicker } from "@/components/categories/category-picker";
 import { CheckpointLog } from "./checkpoint-log";
 import { CompletionLabel } from "./completion-label";
 import { ProgressControl } from "./progress-control";
+import { suggestPriority, type PrioritySuggestion } from "@/features/tasks/priority-suggestion";
 
 export interface EditorTarget {
   /** Existing task to edit. Omit to create a new one. */
@@ -33,7 +34,8 @@ interface Draft {
   notes: string;
   date: string;
   time: string;
-  priority: Priority;
+  /** null means no priority chosen yet (issue #61). A suggestion may be shown for it. */
+  priority: Priority | null;
   projectId: string;
   categoryId: string | null;
   tags: string;
@@ -51,7 +53,7 @@ function draftFrom(target: EditorTarget): Draft {
     notes: t?.notes ?? "",
     date: toDateInput(t?.dueAt ?? d.dueAt ?? null),
     time: t ? (t.dueHasTime ? toTimeInput(t.dueAt) : "") : d.dueHasTime ? toTimeInput(d.dueAt ?? null) : "",
-    priority: t?.priority ?? d.priority ?? "medium",
+    priority: t?.priority ?? d.priority ?? null,
     projectId: t?.projectId ?? d.projectId ?? "",
     categoryId: t?.category?.id ?? null,
     tags: t?.tags.join(", ") ?? "",
@@ -78,6 +80,7 @@ export function TaskEditor({ target, onClose }: Props) {
   useEffect(() => setSubtasks(existing?.subtasks ?? []), [existing]);
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+  const suggestion = suggestionFor(draft, new Date());
 
   const tagPreview = useMemo(
     () => [...new Set(draft.tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))],
@@ -95,7 +98,8 @@ export function TaskEditor({ target, onClose }: Props) {
       categoryId: draft.categoryId,
       dueAt,
       dueHasTime,
-      priority: draft.priority,
+      // Blank priority: save the suggestion that was shown, or leave it to the server default (medium).
+      priority: draft.priority ?? suggestionFor(draft, new Date())?.priority,
       recurrence: draft.recurrence || null,
       reminderAt: fromDateTimeInput(draft.reminder),
       tags: tagPreview,
@@ -252,7 +256,7 @@ export function TaskEditor({ target, onClose }: Props) {
 
         {!existing && (
           <p className="text-xs text-muted" aria-live="polite">
-            {filingSummary(draft)}
+            {filingSummary({ ...draft, priority: draft.priority ?? suggestion?.priority ?? "medium" })}
           </p>
         )}
 
@@ -280,6 +284,18 @@ export function TaskEditor({ target, onClose }: Props) {
             hint={draft.date ? undefined : "Pick a date first"}
           />
         </div>
+
+        {draft.priority === null && suggestion && (
+          <div role="status" className="-mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <span>Suggested: {suggestion.reason} Saved with this unless you choose another.</span>
+            <button type="button" onClick={() => set("priority", suggestion.priority)} className={btnGhost}>
+              Use {suggestion.priority}
+            </button>
+          </div>
+        )}
+        {draft.priority === null && !suggestion && (
+          <p className="-mt-3 text-xs text-muted">No priority chosen. The task is saved as medium.</p>
+        )}
 
         <Field label="Priority" error={errors.priority}>
           {({ id }) => (
@@ -451,10 +467,21 @@ export function TaskEditor({ target, onClose }: Props) {
 }
 
 /**
+ * The suggested priority for a new task that has none chosen (issue #61). Null when an explicit
+ * priority is set, or when there is no due date to base it on.
+ */
+function suggestionFor(draft: Pick<Draft, "priority" | "date" | "time">, now: Date): PrioritySuggestion | null {
+  if (draft.priority !== null) return null;
+  const { dueAt, dueHasTime } = fromLocalParts(draft.date, draft.time);
+  if (!dueAt) return null;
+  return suggestPriority({ dueAt: new Date(dueAt), dueHasTime }, now, startOfToday(now));
+}
+
+/**
  * A plain-language line under the title for new tasks, so the choices are visible before saving:
  * "Medium priority, due Tue 8 Dec at 18:37." Built from the draft only; nothing is inferred.
  */
-function filingSummary(draft: Pick<Draft, "priority" | "date" | "time">): string {
+function filingSummary(draft: { priority: Priority; date: string; time: string }): string {
   const priority = draft.priority.charAt(0).toUpperCase() + draft.priority.slice(1);
   if (!draft.date) return `${priority} priority, no due date.`;
   const day = new Date(`${draft.date}T00:00:00`);
