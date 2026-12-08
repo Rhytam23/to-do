@@ -12,12 +12,14 @@ interface Props {
   task: Task;
   draggable?: boolean;
   showProject?: string | null;
+  /** Optional short explanation, used by the home Do first order. */
+  reason?: string;
   onToggle: (task: Task) => void;
   onOpen: (task: Task) => void;
 }
 
 /** One row in a task list. Pass `draggable` to enable reordering via the handle or keyboard. */
-export function TaskItem({ task, draggable = false, showProject, onToggle, onOpen }: Props) {
+export function TaskItem({ task, draggable = false, showProject, reason, onToggle, onOpen }: Props) {
   const sortable = useSortable({ id: task.id, disabled: !draggable });
   const style = draggable
     ? { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition }
@@ -116,6 +118,7 @@ export function TaskItem({ task, draggable = false, showProject, onToggle, onOpe
             </span>
           ))}
         </span>
+        {reason && <span className="mt-1 block text-xs text-muted dark:text-muted">{reason}</span>}
       </button>
     </li>
   );

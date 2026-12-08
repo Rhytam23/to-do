@@ -14,8 +14,8 @@ src/app/            routes only: pages, layouts, API route handlers
 src/components/     UI grouped by feature (ui/, layout/, tasks/, teams/, calendar/, analytics/, import/, auth/)
 src/hooks/          client data hooks (useTasks with optimistic updates, useProjects, useTheme)
 src/services/       business rules. Every query is scoped by the user (or team membership).
-src/features/       pure feature logic: quick-add parser, recurrence, sorting, reorder, teams roles,
-                    analytics maths, calendar buckets, CSV import rules, reminder delivery
+src/features/       pure feature logic: quick-add parser, recurrence, sorting, reorder, Do first ranking,
+                    teams roles, analytics maths, calendar buckets, CSV import rules, reminder delivery
 src/lib/            infrastructure: Prisma client, sessions, passwords, errors, API wrapper,
                     mailer, Google OAuth, dates, fetch wrapper
 src/types/          domain types and Zod schemas, shared by client and server

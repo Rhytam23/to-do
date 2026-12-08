@@ -28,7 +28,7 @@ Current suites (18 files) cover:
 
 | Area | Files |
 |---|---|
-| Task rules | `task-logic`, `completion`, `checkpoints`, `task-view-query`, `group`, `quick-add`, `reorder` |
+| Task rules | `task-logic`, `completion`, `checkpoints`, `task-view-query`, `group`, `quick-add`, `reorder`, `do-first` |
 | Teams | `teams-rules` |
 | Reminders | `reminders` (mocks Prisma) |
 | Calendar | `calendar-logic`, `calendar-schemas` |

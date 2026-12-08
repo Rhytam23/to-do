@@ -83,6 +83,15 @@ export function HomeView() {
               <SummaryStat label="Done this week" value={summary.recentlyCompleted.total} href="/completed" />
             </dl>
             <DashboardTaskSection
+              title="Do first"
+              total={summary.doFirst.total}
+              tasks={summary.doFirst.tasks}
+              reasons={summary.doFirst.reasons}
+              viewAllHref="/all"
+              emptyText="No open tasks."
+              onToggle={toggle}
+            />
+            <DashboardTaskSection
               title="Today"
               total={summary.today.total}
               tasks={summary.today.tasks}
