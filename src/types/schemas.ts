@@ -57,6 +57,8 @@ export const taskUpdateSchema = z
   .partial()
   .extend({
     completed: z.boolean().optional(),
+    /** Back-entered finish date (issue #57). Only with a completing update. */
+    completedAt: isoDateTime.optional(),
     progress: z.number().int("Progress must be a whole number.").min(0).max(100).optional(),
     archived: z.boolean().optional(),
   })

@@ -12,6 +12,7 @@ so the schema does not depend on native database enums.
 | `20261206130000_v0_1_features` | Additive: task progress and archive, checkpoints, categories, teams, invitations, phases, calendar events, import key, Google profile fields, targets. No `DROP` statements. |
 | `20261208120000_rate_limit` | Additive: `RateLimit` table for auth attempt counters. |
 | `20261209120000_task_start_at` | Additive: `Task.startAt` (nullable, default entry time). Backfills existing rows from `createdAt`. |
+| `20261210120000_task_backdated_completion` | Additive: `Task.completionRecordedAt` and `Task.completionBackdated` (default false). Backfills `completionRecordedAt` from `completedAt`. |
 
 Apply with `npx prisma migrate deploy`. Builds do not run migrations. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
@@ -42,6 +43,8 @@ Apply with `npx prisma migrate deploy`. Builds do not run migrations. See [DEPLO
 | `priority` | `low`, `medium` or `high` |
 | `progress` | 0 to 100. 100 means completed. |
 | `completedAt?` | Set when completed; cleared when progress drops below 100 |
+| `completionRecordedAt?` | When the finish was entered. Differs from `completedAt` for a back-entered finish. Cleared on reopen. |
+| `completionBackdated` | `true` when the user entered a past finish date (back-entered). Cleared on reopen. |
 | `startAt?` | When work started. New tasks without a start date store the entry time. Clearing it on an update resets it to `createdAt`. |
 | `archivedAt?` | Archived tasks are hidden from every view except Archived |
 | `deletedAt?` | Soft delete, so it can be undone |

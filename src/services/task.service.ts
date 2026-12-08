@@ -6,6 +6,7 @@ import { sortTasks } from "@/features/tasks/query";
 import { completionLabel, resolveCompletion } from "@/features/tasks/completion";
 import { slotPositionsFor } from "@/features/tasks/reorder";
 import { resolveStartAt } from "@/features/tasks/start";
+import { checkFinishInstant } from "@/features/tasks/backdating";
 import type { Task, TaskQuery } from "@/types/task";
 import type { TaskCreateInput, TaskUpdateInput } from "@/types/schemas";
 
@@ -233,6 +234,22 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
     now,
   );
 
+  // Back-entered finish date (issue #57). Only for a completed, non-recurring task.
+  let finishAt: Date | null = null;
+  if (input.completedAt !== undefined) {
+    if (existing.recurrence) {
+      const message = "Recurring tasks can't be back-dated.";
+      throw errors.validation(message, { completedAt: message });
+    }
+    if (state.progress !== 100) {
+      const message = "Set the finish date only when the task is completed.";
+      throw errors.validation(message, { completedAt: message });
+    }
+    finishAt = new Date(input.completedAt);
+    const problem = checkFinishInstant(finishAt, existing.startAt, now);
+    if (problem) throw errors.validation(problem, { completedAt: problem });
+  }
+
   // Recurring tasks roll forward to the next occurrence instead of completing.
   let rolledForward = false;
   if (state.completes && existing.recurrence && existing.dueAt) {
@@ -243,11 +260,24 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
     data.completedAt = null;
     data.progress = 0;
     data.reminderSentAt = null;
+    data.completionRecordedAt = null;
+    data.completionBackdated = false;
     if (existing.reminderAt) data.reminderAt = new Date(existing.reminderAt.getTime() + delta);
     rolledForward = true;
-  } else if (input.progress !== undefined || input.completed !== undefined) {
-    data.completedAt = state.completedAt;
+  } else if (input.progress !== undefined || input.completed !== undefined || finishAt) {
+    data.completedAt = finishAt ?? state.completedAt;
     data.progress = state.progress;
+    // Storage: when the finish was entered, and whether the user typed in a past date.
+    if (finishAt) {
+      data.completionRecordedAt = now;
+      data.completionBackdated = true;
+    } else if (state.completedAt === null) {
+      data.completionRecordedAt = null;
+      data.completionBackdated = false;
+    } else if (state.completes) {
+      data.completionRecordedAt = now;
+      data.completionBackdated = false;
+    }
   }
 
   await prisma.$transaction(async (tx) => {

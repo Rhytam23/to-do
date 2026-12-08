@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Mocked Prisma: checks what updateTask writes for back-entered finish dates (issue #57).
+const prismaMock = vi.hoisted(() => {
+  const state: { row: Record<string, unknown> } = { row: {} };
+  const base = {
+    id: "task-1",
+    userId: "user-1",
+    teamId: null,
+    deletedAt: null,
+    title: "Pay invoice",
+    notes: "",
+    dueAt: null,
+    dueHasTime: false,
+    startAt: null as Date | null,
+    priority: "medium",
+    completedAt: null as Date | null,
+    completionRecordedAt: null as Date | null,
+    completionBackdated: false,
+    position: 0,
+    recurrence: null as string | null,
+    reminderAt: null,
+    progress: 0,
+    archivedAt: null,
+    categoryId: null,
+    assigneeId: null,
+    parentId: null,
+    projectId: null,
+    createdAt: new Date("2026-12-01T09:00:00.000Z"),
+    updatedAt: new Date("2026-12-01T09:00:00.000Z"),
+    category: null,
+    tags: [],
+    checklist: [],
+    subtasks: [],
+  };
+  return {
+    state,
+    base,
+    task: {
+      findFirst: vi.fn(async () => ({ ...state.row })),
+      update: vi.fn(async () => ({})),
+    },
+    checklistItem: { deleteMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn() },
+    taskTag: { deleteMany: vi.fn(), create: vi.fn() },
+    tag: { upsert: vi.fn() },
+    $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(prismaMock)),
+  };
+});
+
+vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+
+import { BEFORE_START_FINISH_MESSAGE, FUTURE_FINISH_MESSAGE } from "@/features/tasks/backdating";
+import { updateTask } from "@/services/task.service";
+
+const local = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min);
+const NOW = local(2026, 12, 8, 10, 0);
+const START = local(2026, 12, 3, 9, 0);
+
+/** The row the service reads, as it stands before the update. */
+function setRow(overrides: Record<string, unknown>) {
+  prismaMock.state.row = { ...prismaMock.base, startAt: START, ...overrides };
+}
+
+function writtenData(): Record<string, unknown> {
+  const call = prismaMock.task.update.mock.calls.at(-1);
+  expect(call).toBeDefined();
+  return (call as unknown as [{ data: Record<string, unknown> }])[0].data;
+}
+
+describe("updateTask back-entered finish dates", () => {
+  beforeEach(() => {
+    prismaMock.task.update.mockClear();
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+
+  it("stores a past finish date as entered, marked back-entered, with the entry time", async () => {
+    setRow({});
+    const finish = local(2026, 12, 6);
+    await updateTask("user-1", "task-1", { progress: 100, completedAt: finish.toISOString() });
+    const data = writtenData();
+    expect(data.completedAt).toEqual(finish);
+    expect(data.completionRecordedAt).toEqual(NOW);
+    expect(data.completionBackdated).toBe(true);
+    expect(data.progress).toBe(100);
+  });
+
+  it("accepts a finish on the start date and today", async () => {
+    setRow({});
+    await updateTask("user-1", "task-1", { progress: 100, completedAt: START.toISOString() });
+    expect(writtenData().completedAt).toEqual(START);
+    prismaMock.task.update.mockClear();
+    await updateTask("user-1", "task-1", { progress: 100, completedAt: NOW.toISOString() });
+    expect(writtenData().completedAt).toEqual(NOW);
+  });
+
+  it("rejects a finish date in the future and writes nothing", async () => {
+    setRow({});
+    await expect(
+      updateTask("user-1", "task-1", { progress: 100, completedAt: local(2026, 12, 9).toISOString() }),
+    ).rejects.toThrow(FUTURE_FINISH_MESSAGE);
+    expect(prismaMock.task.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a finish date before the start date and writes nothing", async () => {
+    setRow({});
+    await expect(
+      updateTask("user-1", "task-1", { progress: 100, completedAt: local(2026, 12, 2, 23).toISOString() }),
+    ).rejects.toThrow(BEFORE_START_FINISH_MESSAGE);
+    expect(prismaMock.task.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a finish date sent without completing the task", async () => {
+    setRow({});
+    await expect(
+      updateTask("user-1", "task-1", { progress: 50, completedAt: local(2026, 12, 6).toISOString() }),
+    ).rejects.toThrow("Set the finish date only when the task is completed.");
+    expect(prismaMock.task.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a back-dated finish on a recurring task", async () => {
+    setRow({ recurrence: "weekly", dueAt: local(2026, 12, 7) });
+    await expect(
+      updateTask("user-1", "task-1", { progress: 100, completedAt: local(2026, 12, 6).toISOString() }),
+    ).rejects.toThrow("Recurring tasks can't be back-dated.");
+    expect(prismaMock.task.update).not.toHaveBeenCalled();
+  });
+
+  it("marks an ordinary completion as not back-entered, recorded now", async () => {
+    setRow({});
+    await updateTask("user-1", "task-1", { completed: true });
+    const data = writtenData();
+    expect(data.completedAt).toEqual(NOW);
+    expect(data.completionRecordedAt).toEqual(NOW);
+    expect(data.completionBackdated).toBe(false);
+  });
+
+  it("clears the entry and back-entry marks when a completed task is reopened", async () => {
+    setRow({
+      progress: 100,
+      completedAt: local(2026, 12, 6),
+      completionRecordedAt: NOW,
+      completionBackdated: true,
+    });
+    await updateTask("user-1", "task-1", { progress: 40 });
+    const data = writtenData();
+    expect(data.completedAt).toBeNull();
+    expect(data.completionRecordedAt).toBeNull();
+    expect(data.completionBackdated).toBe(false);
+  });
+});
