@@ -6,7 +6,7 @@ import { formatDue } from "@/lib/dates";
 import { api } from "@/lib/http";
 import { emitTasksChanged, useProjects } from "@/hooks/use-projects";
 import { useToast } from "@/components/ui/toast";
-import { btnPrimary, inputClass } from "@/components/ui/styles";
+import { btnPrimary } from "@/components/ui/styles";
 import { RECURRENCE_LABELS } from "@/features/recurrence/recurrence";
 import { priorityDot } from "./task-editor";
 import type { Task } from "@/types/task";

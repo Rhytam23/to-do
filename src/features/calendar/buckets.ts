@@ -9,16 +9,11 @@
  * not move a bucket boundary.
  */
 
-const pad = (n: number) => String(n).padStart(2, "0");
+import { pad } from "@/lib/dates";
 
 /** "YYYY-MM-DD" for an instant, in local time. Used as a stable bucket key. */
 export function dayKey(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-/** Local midnight of the day that contains `d`. */
-export function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
 /** Local midnight `n` calendar days after the day that contains `d` (n may be negative). */

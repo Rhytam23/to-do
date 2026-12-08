@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { api, ApiError, toQueryString } from "@/lib/http";
+import { api, toQueryString } from "@/lib/http";
+import { errorMessage } from "@/components/teams/shared";
 import { useToast } from "@/components/ui/toast";
 import { btnGhost, btnSecondary, cardClass } from "@/components/ui/styles";
 import {
@@ -38,11 +39,6 @@ function formatRangeHeading(mode: Mode, anchor: Date, range: Range): string {
   const last = addDays(range.start, 6);
   const fmt = (d: Date) => d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
   return `${fmt(range.start)} to ${fmt(last)}`;
-}
-
-function errorMessage(err: unknown): string {
-  if (err instanceof ApiError) return err.message;
-  return "Something went wrong. Please try again.";
 }
 
 export function CalendarView() {

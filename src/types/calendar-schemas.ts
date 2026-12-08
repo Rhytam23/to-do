@@ -20,8 +20,6 @@ export const rangeSchema = z
     path: ["to"],
   });
 
-export type RangeQuery = z.infer<typeof rangeSchema>;
-
 const eventTitle = z.string().trim().min(1, "Title is required.").max(200, "Title must be 200 characters or fewer.");
 
 const eventFields = {

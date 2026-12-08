@@ -7,6 +7,7 @@
  */
 
 import type { Priority } from "@/types/task";
+import { pad } from "@/lib/dates";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -102,6 +103,5 @@ export function repeatMessage(summary: Pick<RepeatSummary, "count" | "lastDoneDa
 export function dueDayForGap(gapDays: number | null, now: Date): string | null {
   if (gapDays === null) return null;
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + gapDays);
-  const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
