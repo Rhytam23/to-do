@@ -16,6 +16,8 @@ import { CategoryPicker } from "@/components/categories/category-picker";
 import { CheckpointLog } from "./checkpoint-log";
 import { CompletionLabel } from "./completion-label";
 import { ProgressControl } from "./progress-control";
+import { RepeatHintPanel, useRepeatHint } from "./repeat-hint";
+import { dueDayForGap } from "@/features/tasks/repeat";
 import { suggestPriority, type PrioritySuggestion } from "@/features/tasks/priority-suggestion";
 
 export interface EditorTarget {
@@ -87,6 +89,7 @@ export function TaskEditor({ target, onClose }: Props) {
   useEffect(() => setSubtasks(existing?.subtasks ?? []), [existing]);
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+  const repeatHint = useRepeatHint(draft.title, !existing && !target.defaults?.parentId);
   const suggestion = suggestionFor(draft, new Date());
 
   const tagPreview = useMemo(
@@ -286,6 +289,17 @@ export function TaskEditor({ target, onClose }: Props) {
           placeholder="What needs doing?"
           maxLength={200}
         />
+
+        {repeatHint && (
+          <RepeatHintPanel
+            hint={repeatHint}
+            onUse={() => {
+              set("priority", repeatHint.priority);
+              const day = dueDayForGap(repeatHint.deadlineGapDays, new Date());
+              if (day) set("date", day);
+            }}
+          />
+        )}
 
         {!existing && (
           <p className="text-xs text-muted" aria-live="polite">
