@@ -1,0 +1,49 @@
+/*
+ * Suggested priority when none is chosen (issue #61). Pure rule: no database or React.
+ *
+ * Only days left and whether the task is overdue are used. Forecast data (#60) is not used yet.
+ * The suggestion never overrides an explicit priority; the caller decides when to show it.
+ */
+
+import type { Priority } from "@/types/task";
+import { isOverdue } from "./completion";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Due within this many days (and not later than that) suggests high. */
+export const HIGH_WITHIN_DAYS = 2;
+/** Due within this many days suggests medium. Later than this suggests low. */
+export const MEDIUM_WITHIN_DAYS = 7;
+
+export interface PrioritySuggestion {
+  priority: Priority;
+  /** Shown to the user, for example "High, because it's due in 2 days." */
+  reason: string;
+}
+
+/**
+ * Suggests a priority from the due date. Returns null for a task with no due date, which keeps the
+ * default. `dayStart` is the start of the client's local day, so the server never guesses the timezone.
+ */
+export function suggestPriority(
+  task: { dueAt: Date | null; dueHasTime: boolean },
+  now: Date,
+  dayStart: Date,
+): PrioritySuggestion | null {
+  if (!task.dueAt) return null;
+
+  if (isOverdue({ dueAt: task.dueAt, dueHasTime: task.dueHasTime, completedAt: null }, now, dayStart)) {
+    return { priority: "high", reason: "High, because it's overdue." };
+  }
+
+  // Whole calendar days from today to the due day. Round to absorb daylight-saving hours.
+  const dueDay = new Date(task.dueAt.getFullYear(), task.dueAt.getMonth(), task.dueAt.getDate());
+  const daysLeft = Math.round((dueDay.getTime() - dayStart.getTime()) / DAY_MS);
+
+  const when =
+    daysLeft <= 0 ? "due today" : daysLeft === 1 ? "due tomorrow" : `due in ${daysLeft} days`;
+
+  if (daysLeft <= HIGH_WITHIN_DAYS) return { priority: "high", reason: `High, because it's ${when}.` };
+  if (daysLeft <= MEDIUM_WITHIN_DAYS) return { priority: "medium", reason: `Medium, because it's ${when}.` };
+  return { priority: "low", reason: `Low, because it's ${when}.` };
+}

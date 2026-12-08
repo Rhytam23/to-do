@@ -6,6 +6,8 @@ import { sortTasks } from "@/features/tasks/query";
 import { completionLabel, resolveCompletion } from "@/features/tasks/completion";
 import { slotPositionsFor } from "@/features/tasks/reorder";
 import { normalizeTitle, summarizeRepeats, type RepeatSummary } from "@/features/tasks/repeat";
+import { resolveStartAt } from "@/features/tasks/start";
+import { checkFinishInstant } from "@/features/tasks/backdating";
 import type { Task, TaskQuery } from "@/types/task";
 import type { TaskCreateInput, TaskUpdateInput } from "@/types/schemas";
 
@@ -37,6 +39,7 @@ export function toTask(row: TaskRow): Task {
     notes: row.notes,
     dueAt: row.dueAt?.toISOString() ?? null,
     dueHasTime: row.dueHasTime,
+    startAt: row.startAt?.toISOString() ?? null,
     priority: row.priority as Task["priority"],
     completed: row.completedAt !== null,
     completedAt: row.completedAt?.toISOString() ?? null,
@@ -179,6 +182,7 @@ export async function getTask(userId: string, id: string): Promise<Task> {
 }
 
 export async function createTask(userId: string, input: TaskCreateInput): Promise<Task> {
+  const now = new Date();
   await assertOwnedProject(userId, input.projectId);
   await assertOwnedCategory(userId, input.categoryId);
 
@@ -214,6 +218,7 @@ export async function createTask(userId: string, input: TaskCreateInput): Promis
         parentId: input.parentId ?? null,
         dueAt: input.dueAt ? new Date(input.dueAt) : null,
         dueHasTime: input.dueHasTime ?? false,
+        startAt: resolveStartAt(input.startAt, now),
         priority: input.priority ?? "medium",
         recurrence: input.recurrence ?? null,
         reminderAt: input.reminderAt ? new Date(input.reminderAt) : null,
@@ -243,6 +248,7 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
   if (input.categoryId !== undefined) data.categoryId = input.categoryId;
   if (input.dueAt !== undefined) data.dueAt = input.dueAt ? new Date(input.dueAt) : null;
   if (input.dueHasTime !== undefined) data.dueHasTime = input.dueHasTime;
+  if (input.startAt !== undefined) data.startAt = resolveStartAt(input.startAt, existing.createdAt);
   if (input.priority !== undefined) data.priority = input.priority;
   if (input.recurrence !== undefined) data.recurrence = input.recurrence;
   if (input.reminderAt !== undefined) {
@@ -258,6 +264,22 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
     now,
   );
 
+  // Back-entered finish date (issue #57). Only for a completed, non-recurring task.
+  let finishAt: Date | null = null;
+  if (input.completedAt !== undefined) {
+    if (existing.recurrence) {
+      const message = "Recurring tasks can't be back-dated.";
+      throw errors.validation(message, { completedAt: message });
+    }
+    if (state.progress !== 100) {
+      const message = "Set the finish date only when the task is completed.";
+      throw errors.validation(message, { completedAt: message });
+    }
+    finishAt = new Date(input.completedAt);
+    const problem = checkFinishInstant(finishAt, existing.startAt, now);
+    if (problem) throw errors.validation(problem, { completedAt: problem });
+  }
+
   // Recurring tasks roll forward to the next occurrence instead of completing.
   let rolledForward = false;
   if (state.completes && existing.recurrence && existing.dueAt) {
@@ -268,11 +290,24 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
     data.completedAt = null;
     data.progress = 0;
     data.reminderSentAt = null;
+    data.completionRecordedAt = null;
+    data.completionBackdated = false;
     if (existing.reminderAt) data.reminderAt = new Date(existing.reminderAt.getTime() + delta);
     rolledForward = true;
-  } else if (input.progress !== undefined || input.completed !== undefined) {
-    data.completedAt = state.completedAt;
+  } else if (input.progress !== undefined || input.completed !== undefined || finishAt) {
+    data.completedAt = finishAt ?? state.completedAt;
     data.progress = state.progress;
+    // Storage: when the finish was entered, and whether the user typed in a past date.
+    if (finishAt) {
+      data.completionRecordedAt = now;
+      data.completionBackdated = true;
+    } else if (state.completedAt === null) {
+      data.completionRecordedAt = null;
+      data.completionBackdated = false;
+    } else if (state.completes) {
+      data.completionRecordedAt = now;
+      data.completionBackdated = false;
+    }
   }
 
   await prisma.$transaction(async (tx) => {

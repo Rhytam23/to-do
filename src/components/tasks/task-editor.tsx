@@ -5,7 +5,8 @@ import { Sheet } from "@/components/ui/sheet";
 import { TextArea, TextInput, Field } from "@/components/ui/field";
 import { btnDanger, btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from "@/components/ui/styles";
 import { api, ApiError } from "@/lib/http";
-import { fromDateTimeInput, fromLocalParts, toDateInput, toDateTimeInput, toTimeInput } from "@/lib/dates";
+import { fromDateTimeInput, fromLocalParts, startOfToday, toDateInput, toDateTimeInput, toTimeInput } from "@/lib/dates";
+import { finishInstantForDay } from "@/features/tasks/backdating";
 import { emitTasksChanged, useProjects } from "@/hooks/use-projects";
 import { useToast } from "@/components/ui/toast";
 import { RECURRENCE_LABELS } from "@/features/recurrence/recurrence";
@@ -17,6 +18,7 @@ import { CompletionLabel } from "./completion-label";
 import { ProgressControl } from "./progress-control";
 import { RepeatHintPanel, useRepeatHint } from "./repeat-hint";
 import { dueDayForGap } from "@/features/tasks/repeat";
+import { suggestPriority, type PrioritySuggestion } from "@/features/tasks/priority-suggestion";
 
 export interface EditorTarget {
   /** Existing task to edit. Omit to create a new one. */
@@ -35,7 +37,12 @@ interface Draft {
   notes: string;
   date: string;
   time: string;
-  priority: Priority;
+  /** datetime-local value. Empty means the entry time. */
+  startAt: string;
+  /** Finish day (YYYY-MM-DD). Only used for completed tasks, to enter a past finish date. */
+  finishedOn: string;
+  /** null means no priority chosen yet (issue #61). A suggestion may be shown for it. */
+  priority: Priority | null;
   projectId: string;
   categoryId: string | null;
   tags: string;
@@ -53,7 +60,9 @@ function draftFrom(target: EditorTarget): Draft {
     notes: t?.notes ?? "",
     date: toDateInput(t?.dueAt ?? d.dueAt ?? null),
     time: t ? (t.dueHasTime ? toTimeInput(t.dueAt) : "") : d.dueHasTime ? toTimeInput(d.dueAt ?? null) : "",
-    priority: t?.priority ?? d.priority ?? "medium",
+    startAt: toDateTimeInput(t?.startAt ?? null),
+    finishedOn: toDateInput(t?.completedAt ?? null),
+    priority: t?.priority ?? d.priority ?? null,
     projectId: t?.projectId ?? d.projectId ?? "",
     categoryId: t?.category?.id ?? null,
     tags: t?.tags.join(", ") ?? "",
@@ -81,6 +90,7 @@ export function TaskEditor({ target, onClose }: Props) {
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const repeatHint = useRepeatHint(draft.title, !existing && !target.defaults?.parentId);
+  const suggestion = suggestionFor(draft, new Date());
 
   const tagPreview = useMemo(
     () => [...new Set(draft.tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))],
@@ -98,7 +108,9 @@ export function TaskEditor({ target, onClose }: Props) {
       categoryId: draft.categoryId,
       dueAt,
       dueHasTime,
-      priority: draft.priority,
+      startAt: fromDateTimeInput(draft.startAt),
+      // Blank priority: save the suggestion that was shown, or leave it to the server default (medium).
+      priority: draft.priority ?? suggestionFor(draft, new Date())?.priority,
       recurrence: draft.recurrence || null,
       reminderAt: fromDateTimeInput(draft.reminder),
       tags: tagPreview,
@@ -113,13 +125,38 @@ export function TaskEditor({ target, onClose }: Props) {
       return;
     }
 
+    // A back-entered finish date (issue #57). Checked here first so nothing is saved when it is wrong.
+    let finishAt: string | null = null;
+    // Empty, or the stored day, means no change to the finish date.
+    if (
+      existing &&
+      finishDateApplies(existing, draft) &&
+      draft.finishedOn &&
+      draft.finishedOn !== toDateInput(existing.completedAt)
+    ) {
+      const result = finishInstantForDay(
+        draft.finishedOn,
+        existing.startAt ? new Date(existing.startAt) : null,
+        new Date(),
+      );
+      if ("error" in result) {
+        setErrors({ completedAt: result.error });
+        return;
+      }
+      finishAt = result.at.toISOString();
+    }
+
     setSaving(true);
     try {
       if (existing) {
         await api(`/api/tasks/${existing.id}`, { method: "PATCH", body: payload });
         // Progress has its own PATCH. Reaching 100 completes the task on the server.
-        if (draft.progress !== existing.progress) {
-          await api(`/api/tasks/${existing.id}`, { method: "PATCH", body: { progress: draft.progress } });
+        // A back-entered finish date travels with that PATCH, because it needs progress 100.
+        if (draft.progress !== existing.progress || finishAt) {
+          await api(`/api/tasks/${existing.id}`, {
+            method: "PATCH",
+            body: finishAt ? { progress: draft.progress, completedAt: finishAt } : { progress: draft.progress },
+          });
         }
         toast.show("Task saved");
       } else {
@@ -266,7 +303,7 @@ export function TaskEditor({ target, onClose }: Props) {
 
         {!existing && (
           <p className="text-xs text-muted" aria-live="polite">
-            {filingSummary(draft)}
+            {filingSummary({ ...draft, priority: draft.priority ?? suggestion?.priority ?? "medium" })}
           </p>
         )}
 
@@ -294,6 +331,39 @@ export function TaskEditor({ target, onClose }: Props) {
             hint={draft.date ? undefined : "Pick a date first"}
           />
         </div>
+
+        <TextInput
+          label="Start"
+          type="datetime-local"
+          value={draft.startAt}
+          onChange={(e) => set("startAt", e.target.value)}
+          error={errors.startAt}
+          hint={draft.startAt ? undefined : "Empty means the time you add the task"}
+        />
+
+        {existing && finishDateApplies(existing, draft) && (
+          <TextInput
+            label="Finished on"
+            type="date"
+            value={draft.finishedOn}
+            onChange={(e) => set("finishedOn", e.target.value)}
+            min={existing.startAt ? toDateInput(existing.startAt) : undefined}
+            max={toDateInput(new Date().toISOString())}
+            error={errors.completedAt}
+            hint="Enter a past date if you finished before today."
+          />
+        )}
+        {draft.priority === null && suggestion && (
+          <div role="status" className="-mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <span>Suggested: {suggestion.reason} Saved with this unless you choose another.</span>
+            <button type="button" onClick={() => set("priority", suggestion.priority)} className={btnGhost}>
+              Use {suggestion.priority}
+            </button>
+          </div>
+        )}
+        {draft.priority === null && !suggestion && (
+          <p className="-mt-3 text-xs text-muted">No priority chosen. The task is saved as medium.</p>
+        )}
 
         <Field label="Priority" error={errors.priority}>
           {({ id }) => (
@@ -464,11 +534,27 @@ export function TaskEditor({ target, onClose }: Props) {
   );
 }
 
+/** The finish date can be entered for a completed, non-recurring task (issue #57). */
+function finishDateApplies(task: Task, draft: Pick<Draft, "progress">): boolean {
+  return !task.recurrence && draft.progress === 100;
+}
+
+/**
+ * The suggested priority for a new task that has none chosen (issue #61). Null when an explicit
+ * priority is set, or when there is no due date to base it on.
+ */
+function suggestionFor(draft: Pick<Draft, "priority" | "date" | "time">, now: Date): PrioritySuggestion | null {
+  if (draft.priority !== null) return null;
+  const { dueAt, dueHasTime } = fromLocalParts(draft.date, draft.time);
+  if (!dueAt) return null;
+  return suggestPriority({ dueAt: new Date(dueAt), dueHasTime }, now, startOfToday(now));
+}
+
 /**
  * A plain-language line under the title for new tasks, so the choices are visible before saving:
  * "Medium priority, due Tue 8 Dec at 18:37." Built from the draft only; nothing is inferred.
  */
-function filingSummary(draft: Pick<Draft, "priority" | "date" | "time">): string {
+function filingSummary(draft: { priority: Priority; date: string; time: string }): string {
   const priority = draft.priority.charAt(0).toUpperCase() + draft.priority.slice(1);
   if (!draft.date) return `${priority} priority, no due date.`;
   const day = new Date(`${draft.date}T00:00:00`);

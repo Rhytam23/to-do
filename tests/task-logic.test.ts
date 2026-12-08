@@ -13,6 +13,7 @@ function task(partial: Partial<Task> & { id: string }): Task {
     notes: "",
     dueAt: null,
     dueHasTime: false,
+    startAt: null,
     priority: "medium",
     completed: false,
     completedAt: null,

@@ -27,6 +27,7 @@ const taskFields = {
   parentId: z.string().min(1).nullable(),
   dueAt: isoDateTime.nullable(),
   dueHasTime: z.boolean(),
+  startAt: isoDateTime.nullable(),
   priority: z.enum(PRIORITIES),
   recurrence: z.enum(RECURRENCES).nullable(),
   reminderAt: isoDateTime.nullable(),
@@ -42,6 +43,7 @@ export const taskCreateSchema = z.object({
   parentId: taskFields.parentId.optional(),
   dueAt: taskFields.dueAt.optional(),
   dueHasTime: taskFields.dueHasTime.optional(),
+  startAt: taskFields.startAt.optional(),
   priority: taskFields.priority.optional(),
   recurrence: taskFields.recurrence.optional(),
   reminderAt: taskFields.reminderAt.optional(),
@@ -55,6 +57,8 @@ export const taskUpdateSchema = z
   .partial()
   .extend({
     completed: z.boolean().optional(),
+    /** Back-entered finish date (issue #57). Only with a completing update. */
+    completedAt: isoDateTime.optional(),
     progress: z.number().int("Progress must be a whole number.").min(0).max(100).optional(),
     archived: z.boolean().optional(),
   })
