@@ -34,6 +34,8 @@ export interface Task {
   priority: Priority;
   completed: boolean;
   completedAt: string | null;
+  /** When work started. Set to the entry time when the user leaves it empty. */
+  startAt: string | null;
   /** Derived from completedAt and the due date. Null while open or undated. */
   completionLabel: "on_time" | "late" | null;
   /** 0-100. 100 means completed. Reopening caps it at 99. */

@@ -34,6 +34,8 @@ interface Draft {
   notes: string;
   date: string;
   time: string;
+  /** datetime-local value. Empty means the entry time. */
+  startAt: string;
   /** null means no priority chosen yet (issue #61). A suggestion may be shown for it. */
   priority: Priority | null;
   projectId: string;
@@ -53,6 +55,7 @@ function draftFrom(target: EditorTarget): Draft {
     notes: t?.notes ?? "",
     date: toDateInput(t?.dueAt ?? d.dueAt ?? null),
     time: t ? (t.dueHasTime ? toTimeInput(t.dueAt) : "") : d.dueHasTime ? toTimeInput(d.dueAt ?? null) : "",
+    startAt: toDateTimeInput(t?.startAt ?? null),
     priority: t?.priority ?? d.priority ?? null,
     projectId: t?.projectId ?? d.projectId ?? "",
     categoryId: t?.category?.id ?? null,
@@ -98,6 +101,7 @@ export function TaskEditor({ target, onClose }: Props) {
       categoryId: draft.categoryId,
       dueAt,
       dueHasTime,
+      startAt: fromDateTimeInput(draft.startAt),
       // Blank priority: save the suggestion that was shown, or leave it to the server default (medium).
       priority: draft.priority ?? suggestionFor(draft, new Date())?.priority,
       recurrence: draft.recurrence || null,
@@ -285,6 +289,14 @@ export function TaskEditor({ target, onClose }: Props) {
           />
         </div>
 
+        <TextInput
+          label="Start"
+          type="datetime-local"
+          value={draft.startAt}
+          onChange={(e) => set("startAt", e.target.value)}
+          error={errors.startAt}
+          hint={draft.startAt ? undefined : "Empty means the time you add the task"}
+        />
         {draft.priority === null && suggestion && (
           <div role="status" className="-mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
             <span>Suggested: {suggestion.reason} Saved with this unless you choose another.</span>

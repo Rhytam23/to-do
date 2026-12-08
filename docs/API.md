@@ -60,6 +60,8 @@ Sessions are a random token in an httpOnly cookie. The server stores only its SH
 | POST | `/api/tasks/reorder` | Save a manual order for the visible list |
 | POST | `/api/import` | CSV import (1 MB, 2000 rows, UTF-8). Duplicates are skipped or updated. |
 
+Start date: `startAt` (ISO) on create and update. Leaving it empty stores the entry time; on update, `null` resets it to `createdAt`.
+
 Progress rules: 100 completes the task. Setting progress below 100 clears `completedAt`. Reopening caps
 progress at 99. Completing a recurring task rolls it forward and resets progress to 0.
 

@@ -94,6 +94,7 @@ model Task {
   dueHasTime     Boolean   @default(false)
   priority       String    @default("medium") // low | medium | high
   completedAt    DateTime?
+  startAt        DateTime? @default(now()) // when work started; the entry time when left empty
   position       Int       @default(0)
   recurrence     String? // daily | weekly | monthly | yearly
   reminderAt     DateTime?
