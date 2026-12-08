@@ -3,9 +3,7 @@
  * A date picked in the browser is stored as local midnight, matching date-only tasks.
  */
 
-function pad(n: number): string {
-  return n < 10 ? `0${n}` : String(n);
-}
+import { pad } from "@/lib/dates";
 
 /** ISO instant to a value for <input type="date"> in the viewer's local time zone. */
 export function toDateInputValue(iso: string | null): string {

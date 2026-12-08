@@ -1,4 +1,5 @@
 import type { Task } from "@/types/task";
+import { pad } from "@/lib/dates";
 import { isOverdue } from "./completion";
 import { endOfDay, startOfDay } from "./views";
 
@@ -8,8 +9,6 @@ export interface TaskGroup {
   title: string;
   tasks: Task[];
 }
-
-const pad = (n: number) => String(n).padStart(2, "0");
 
 /** "YYYY-MM-DD" for a Date in local time. Used as a stable key per local day. */
 export function localDayKey(d: Date): string {

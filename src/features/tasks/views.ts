@@ -1,4 +1,7 @@
 import type { TaskQuery, ViewKey } from "@/types/task";
+import { startOfDay } from "@/lib/dates";
+
+export { startOfDay };
 
 export const VIEW_TITLES = {
   today: "Today",
@@ -8,10 +11,6 @@ export const VIEW_TITLES = {
   inbox: "Inbox",
   archived: "Archived",
 } as const;
-
-export function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
 
 export function endOfDay(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);

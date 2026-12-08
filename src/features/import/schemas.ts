@@ -6,7 +6,6 @@ import type { DuplicateStrategy } from "./rows";
 /** Form fields of POST /api/import, validated with Zod. */
 
 export const IMPORT_ACTIONS = ["preview", "check", "import"] as const;
-export type ImportAction = (typeof IMPORT_ACTIONS)[number];
 
 export const importActionSchema = z.enum(IMPORT_ACTIONS);
 

@@ -1,6 +1,11 @@
 /** Local-time helpers. Storage is UTC ISO; the UI always shows the user's own timezone. */
 
-const pad = (n: number) => String(n).padStart(2, "0");
+export const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Local midnight of the day that contains `d`. */
+export function startOfDay(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
 
 /** "YYYY-MM-DD" for an ISO instant, in local time. */
 export function toDateInput(iso: string | null): string {

@@ -71,4 +71,3 @@ export type TeamTaskCreateInput = z.infer<typeof teamTaskCreateSchema>;
 export type TeamTaskUpdateInput = z.infer<typeof teamTaskUpdateSchema>;
 export type PhaseCreateInput = z.infer<typeof phaseCreateSchema>;
 export type PhaseUpdateInput = z.infer<typeof phaseUpdateSchema>;
-export type PhaseReorderInput = z.infer<typeof phaseReorderSchema>;
