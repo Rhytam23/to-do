@@ -83,6 +83,7 @@ export function TeamDetailView({ teamId }: { teamId: string }) {
             members={snapshot.members}
             viewerUserId={snapshot.viewerUserId}
             isLead={isLead}
+            truncated={snapshot.truncated}
             onChanged={reload}
           />
         </div>

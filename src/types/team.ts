@@ -60,5 +60,7 @@ export interface TeamSnapshot {
   team: { id: string; name: string; description: string };
   members: TeamMember[];
   tasks: Task[];
+  /** True when the team has more tasks than the snapshot includes. */
+  truncated?: boolean;
   phases: TeamPhase[];
 }

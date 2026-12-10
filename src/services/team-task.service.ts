@@ -5,6 +5,7 @@ import { taskInclude, toTask } from "@/services/task.service";
 import { requireMembership, forbidden } from "@/services/team.service";
 import { canChangeProgress, canEditTaskDetails } from "@/features/teams/roles";
 import { resolveCompletion } from "@/features/tasks/completion";
+import { truncateList } from "@/features/tasks/truncate";
 import type { TeamTaskCreateInput, TeamTaskUpdateInput } from "@/features/teams/schemas";
 import type { Task } from "@/types/task";
 
@@ -38,16 +39,22 @@ async function loadTeamTask(teamId: string, taskId: string): Promise<Task> {
   return toTask(row);
 }
 
+export interface ListTeamTasksResult {
+  tasks: Task[];
+  truncated: boolean;
+}
+
 /** Team tasks, visible to every member. */
-export async function listTeamTasks(userId: string, teamId: string): Promise<Task[]> {
+export async function listTeamTasks(userId: string, teamId: string): Promise<ListTeamTasksResult> {
   await requireMembership(userId, teamId);
   const rows = await prisma.task.findMany({
     where: { teamId, deletedAt: null },
     include: taskInclude,
     orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-    take: 1000,
+    take: 1001,
   });
-  return rows.map(toTask);
+  const { items, truncated } = truncateList(rows, 1000);
+  return { tasks: items.map(toTask), truncated };
 }
 
 /** Any member can create a team task. The creator is stored as Task.userId; the assignee is separate. */

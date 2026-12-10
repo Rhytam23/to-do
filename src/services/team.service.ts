@@ -8,6 +8,7 @@ import { canRemoveMember, isLead, toTeamRole, type TeamRole } from "@/features/t
 import { canAnswerInvitation, findInvitationConflict, normalizeEmail } from "@/features/teams/invitations";
 import { PHASE_STATUSES, sameIdSet, type PhaseStatus } from "@/features/teams/phases";
 import { latestVersion } from "@/features/teams/version";
+import { truncateList } from "@/features/tasks/truncate";
 import type {
   InviteInput,
   PhaseCreateInput,
@@ -430,11 +431,12 @@ export async function getTeamSnapshot(userId: string, teamId: string): Promise<T
     where: { teamId, deletedAt: null },
     include: taskInclude,
     orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-    take: 1000,
+    take: 1001,
   });
+  const { items: cappedTasks, truncated } = truncateList(taskRows, 1000);
 
   const version = latestVersion(
-    [...taskRows.map((t) => t.updatedAt), ...team.memberships.map((m) => m.createdAt)],
+    [...cappedTasks.map((t) => t.updatedAt), ...team.memberships.map((m) => m.createdAt)],
     team.createdAt,
   );
 
@@ -444,7 +446,8 @@ export async function getTeamSnapshot(userId: string, teamId: string): Promise<T
     role: access.role,
     team: { id: team.id, name: team.name, description: team.description },
     members: sortMembers(team.memberships.map(toMember)),
-    tasks: taskRows.map(toTask),
+    tasks: cappedTasks.map(toTask),
+    truncated,
     phases: team.phases.map(toPhase),
   };
 }

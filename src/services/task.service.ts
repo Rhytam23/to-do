@@ -9,6 +9,7 @@ import { normalizeTitle, summarizeRepeats, type RepeatSummary } from "@/features
 import { lateHistoryByType, latenessForTitle, rankDoFirst } from "@/features/tasks/do-first";
 import { resolveStartAt } from "@/features/tasks/start";
 import { checkFinishInstant } from "@/features/tasks/backdating";
+import { truncateList } from "@/features/tasks/truncate";
 import type { Task, TaskQuery } from "@/types/task";
 import type { TaskCreateInput, TaskUpdateInput } from "@/types/schemas";
 
@@ -100,8 +101,13 @@ async function nextPosition(userId: string, parentId: string | null): Promise<nu
   return (agg._max.position ?? -1) + 1;
 }
 
+export interface ListTasksResult {
+  tasks: Task[];
+  truncated: boolean;
+}
+
 /** Lists top-level tasks (subtasks are returned inside their parent). */
-export async function listTasks(userId: string, query: TaskQuery): Promise<Task[]> {
+export async function listTasks(userId: string, query: TaskQuery): Promise<ListTasksResult> {
   // Archived tasks are hidden from every view except the Archived view.
   const where: Prisma.TaskWhereInput = {
     userId,
@@ -139,9 +145,10 @@ export async function listTasks(userId: string, query: TaskQuery): Promise<Task[
     where,
     include: taskInclude,
     orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-    take: 1000,
+    take: 1001,
   });
-  return sortTasks(rows.map(toTask), query.sort ?? "manual");
+  const { items, truncated } = truncateList(rows, 1000);
+  return { tasks: sortTasks(items.map(toTask), query.sort ?? "manual"), truncated };
 }
 
 /**
