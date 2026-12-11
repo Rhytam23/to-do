@@ -30,6 +30,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   /* config options here */
+  // Do not advertise the framework in every response (X-Powered-By: Next.js).
+  poweredByHeader: false,
   cacheComponents: false,
   images: {
     // Google profile photos. Anything else is rejected by next/image, so keep this list short.
