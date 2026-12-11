@@ -96,8 +96,19 @@ export async function deleteAccount(userId: string, password: string): Promise<v
 
     // Team tasks this user created belong to the team, not to them. Hand them to another Lead
     // before the user row is deleted, so the cascade does not remove them from the team.
+    // Collect teams from current memberships AND from tasks the user created, so tasks left
+    // behind in teams the user has since left are also handed over.
     const memberships = await tx.teamMembership.findMany({ where: { userId }, select: { teamId: true } });
-    for (const { teamId } of memberships) {
+    const createdTeamTasks = await tx.task.findMany({
+      where: { userId, teamId: { not: null } },
+      distinct: ["teamId"],
+      select: { teamId: true },
+    });
+    const teamIds = new Set<string>();
+    for (const { teamId } of memberships) teamIds.add(teamId);
+    for (const { teamId } of createdTeamTasks) if (teamId) teamIds.add(teamId);
+
+    for (const teamId of teamIds) {
       const heir = await tx.teamMembership.findFirst({
         where: { teamId, role: "lead", userId: { not: userId } },
         orderBy: { createdAt: "asc" },

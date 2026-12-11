@@ -14,6 +14,7 @@ const prismaMock = vi.hoisted(() => {
     },
     $queryRaw: vi.fn(),
     task: {
+      findMany: vi.fn(),
       updateMany: vi.fn(),
     },
     user: {
@@ -58,6 +59,7 @@ describe("deleteAccount", () => {
     prismaMock.tx.team.delete.mockResolvedValue({});
     prismaMock.tx.user.delete.mockResolvedValue({});
     prismaMock.tx.$queryRaw.mockResolvedValue([]);
+    prismaMock.tx.task.findMany.mockResolvedValue([]);
   });
 
   it("refuses a wrong password and does not delete anything", async () => {
@@ -152,6 +154,24 @@ describe("deleteAccount", () => {
     const reassign = prismaMock.tx.task.updateMany.mock.invocationCallOrder[0];
     const removeUser = prismaMock.tx.user.delete.mock.invocationCallOrder[0];
     expect(reassign).toBeLessThan(removeUser);
+  });
+
+  it("hands over team tasks in a team the user has left, not only current memberships", async () => {
+    // The user left team t4 (no membership row) but still created tasks there.
+    prismaMock.tx.teamMembership.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    prismaMock.tx.task.findMany.mockResolvedValue([{ teamId: "t4" }]);
+    prismaMock.tx.teamMembership.findFirst.mockResolvedValue({ userId: "u9" });
+
+    await deleteAccount("u1", "correct");
+
+    expect(prismaMock.tx.task.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: "u1", teamId: { not: null } } }),
+    );
+    expect(prismaMock.tx.task.updateMany).toHaveBeenCalledWith({
+      where: { userId: "u1", teamId: "t4" },
+      data: { userId: "u9" },
+    });
+    expect(prismaMock.tx.user.delete).toHaveBeenCalledWith({ where: { id: "u1" } });
   });
 
   it("refuses deletion rather than losing team tasks when no other Lead exists", async () => {
