@@ -111,7 +111,18 @@ async function findOwnedEvent(userId: string, id: string) {
   return row;
 }
 
+/**
+ * The end must be strictly after the start. Checked here as well as in the request schemas, so
+ * every write path enforces it, including callers that do not go through HTTP validation.
+ */
+export function assertEndAfterStart(startsAt: Date, endsAt: Date | null): void {
+  if (endsAt && endsAt.getTime() <= startsAt.getTime()) {
+    throw errors.validation("End must be after the start.", { endsAt: "End must be after the start." });
+  }
+}
+
 export async function createEvent(userId: string, input: EventCreateInput): Promise<CalendarEvent> {
+  assertEndAfterStart(new Date(input.startsAt), input.endsAt ? new Date(input.endsAt) : null);
   if (input.taskId) await assertLinkableTask(userId, input.taskId, "taskId");
   const row = await prisma.calendarEvent.create({
     data: {
@@ -133,9 +144,7 @@ export async function updateEvent(userId: string, id: string, input: EventUpdate
   // Check the end against the merged result, so changing only the start (or only the end) is still validated.
   const startsAt = input.startsAt !== undefined ? new Date(input.startsAt) : existing.startsAt;
   const endsAt = input.endsAt !== undefined ? (input.endsAt ? new Date(input.endsAt) : null) : existing.endsAt;
-  if (endsAt && endsAt.getTime() <= startsAt.getTime()) {
-    throw errors.validation("End must be after the start.", { endsAt: "End must be after the start." });
-  }
+  assertEndAfterStart(startsAt, endsAt);
   if (input.taskId) await assertLinkableTask(userId, input.taskId, "taskId");
 
   const data: Prisma.CalendarEventUncheckedUpdateInput = {};
@@ -195,6 +204,7 @@ export async function putTaskOnCalendar(userId: string, taskId: string, input: T
     select: { id: true, title: true },
   });
   if (!task) throw errors.notFound("Task");
+  assertEndAfterStart(new Date(input.startsAt), input.endsAt ? new Date(input.endsAt) : null);
   const row = await prisma.calendarEvent.create({
     data: {
       userId,
