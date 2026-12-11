@@ -120,10 +120,18 @@ export async function resetPassword(token: string, password: string): Promise<vo
     throw errors.badRequest("This reset link is invalid or has expired. Request a new one.");
   }
   const passwordHash = await hashPassword(password);
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: record.userId }, data: { passwordHash } }),
-    prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
+  const invalid = () => errors.badRequest("This reset link is invalid or has expired. Request a new one.");
+  await prisma.$transaction(async (tx) => {
+    // Claim the token first. Only the request that moves usedAt from null wins, so two
+    // concurrent submissions of the same link cannot both reset the password.
+    const claimed = await tx.passwordResetToken.updateMany({
+      where: { id: record.id, usedAt: null, expiresAt: { gt: new Date() } },
+      data: { usedAt: new Date() },
+    });
+    if (claimed.count !== 1) throw invalid();
+
+    await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
     // Sign out every other device after a password change.
-    prisma.session.deleteMany({ where: { userId: record.userId } }),
-  ]);
+    await tx.session.deleteMany({ where: { userId: record.userId } });
+  });
 }
