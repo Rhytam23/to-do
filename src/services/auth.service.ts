@@ -57,9 +57,17 @@ export async function signInWithGoogle(profile: GoogleProfile): Promise<AuthUser
   const byGoogle = await prisma.user.findUnique({ where: { googleId: profile.sub }, select: { id: true } });
   if (byGoogle) return storeGoogleProfile(byGoogle.id, profile, {});
 
-  const byEmail = await prisma.user.findUnique({ where: { email: profile.email }, select: { id: true } });
+  const byEmail = await prisma.user.findUnique({
+    where: { email: profile.email },
+    select: { id: true, passwordHash: true },
+  });
   if (byEmail) {
-    // Only link an existing email/password account when Google has verified the address.
+    // Never attach Google to a password account: without email verification (see #30) the password
+    // may belong to whoever created it, not to the Google account owner.
+    if (byEmail.passwordHash) {
+      throw errors.conflict("An account with this email already exists. Sign in with your password instead.");
+    }
+    // Only link an existing account when Google has verified the address.
     if (!profile.emailVerified) {
       throw errors.conflict("Verify your Google email address, or log in with your password.");
     }
