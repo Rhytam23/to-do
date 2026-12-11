@@ -8,7 +8,8 @@ type Params = { teamId: string };
 export const GET = route<Params>(async (_req, { params }: RouteContext<Params>) => {
   const user = await requireUser();
   const { teamId } = await params;
-  return json({ tasks: await listTeamTasks(user.id, teamId) });
+  const { tasks, truncated } = await listTeamTasks(user.id, teamId);
+  return json({ tasks, truncated });
 });
 
 export const POST = route<Params>(async (req, { params }: RouteContext<Params>) => {

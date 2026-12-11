@@ -16,11 +16,12 @@ interface TeamTasksProps {
   members: TeamMember[];
   viewerUserId: string;
   isLead: boolean;
+  truncated?: boolean;
   onChanged: () => Promise<void>;
 }
 
 /** Team tasks. Any member can add one. Only the assignee changes progress; only the Lead reassigns. */
-export function TeamTasks({ teamId, tasks, members, viewerUserId, isLead, onChanged }: TeamTasksProps) {
+export function TeamTasks({ teamId, tasks, members, viewerUserId, isLead, truncated = false, onChanged }: TeamTasksProps) {
   const base = `/api/teams/${encodeURIComponent(teamId)}/tasks`;
   const [title, setTitle] = useState("");
   const [assigneeId, setAssigneeId] = useState(viewerUserId);
@@ -103,6 +104,12 @@ export function TeamTasks({ teamId, tasks, members, viewerUserId, isLead, onChan
           </p>
         )}
       </form>
+
+      {truncated && (
+        <p role="status" className="mb-4 rounded-sm border border-rule bg-paper-2 px-4 py-3 text-sm text-muted">
+          Showing the first 1,000 tasks. Narrow your filters to see the rest.
+        </p>
+      )}
 
       {tasks.length === 0 ? (
         <p className="text-sm text-muted">No team tasks yet.</p>

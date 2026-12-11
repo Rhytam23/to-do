@@ -86,7 +86,7 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
     () => buildQuery(view, { ...filters, q: debouncedQ }, now),
     [view, filters, debouncedQ, now],
   );
-  const { tasks, error, loading, update, reorder, reload } = useTasks(query);
+  const { tasks, truncated, error, loading, update, reorder, reload } = useTasks(query);
   const { projects, tags } = useProjects();
   const { categories } = useCategories();
   const { openEditor } = useEditor();
@@ -254,6 +254,12 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
           <span>{error}</span>
           <button type="button" className="font-medium underline" onClick={() => reload()}>Retry</button>
         </div>
+      )}
+
+      {tasks && truncated && (
+        <p role="status" className="rounded-sm border border-rule bg-paper-2 px-4 py-3 text-sm text-muted">
+          Showing the first 1,000 tasks. Narrow your filters to see the rest.
+        </p>
       )}
 
       {loading && <TaskListSkeleton />}

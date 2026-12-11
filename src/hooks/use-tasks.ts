@@ -25,6 +25,7 @@ export function stillInView(task: Task, query: TaskQuery): boolean {
 export function useTasks(query: TaskQuery) {
   const key = JSON.stringify(query);
   const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestCounter = useRef(0);
 
@@ -33,9 +34,10 @@ export function useTasks(query: TaskQuery) {
       const id = ++requestCounter.current;
       try {
         const q = JSON.parse(key) as TaskQuery;
-        const res = await api<{ tasks: Task[] }>(`/api/tasks${toQueryString(toParams(q))}`, { signal });
+        const res = await api<{ tasks: Task[]; truncated?: boolean }>(`/api/tasks${toQueryString(toParams(q))}`, { signal });
         if (id !== requestCounter.current) return; // a newer request has started
         setTasks(res.tasks);
+        setTruncated(res.truncated ?? false);
         setError(null);
       } catch (err) {
         if ((err as Error).name === "AbortError") return;
@@ -131,8 +133,8 @@ export function useTasks(query: TaskQuery) {
   const reload = useCallback(() => load(), [load]);
 
   return useMemo(
-    () => ({ tasks, error, loading: tasks === null && error === null, update, remove, restore, reorder, reload, replaceLocal }),
-    [tasks, error, update, remove, restore, reorder, reload, replaceLocal],
+    () => ({ tasks, truncated, error, loading: tasks === null && error === null, update, remove, restore, reorder, reload, replaceLocal }),
+    [tasks, truncated, error, update, remove, restore, reorder, reload, replaceLocal],
   );
 }
 
