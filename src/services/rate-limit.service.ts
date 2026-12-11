@@ -8,22 +8,35 @@ export interface RateLimitCheck extends WindowRule {
 }
 
 /**
- * Counts an attempt against one key and returns whether it is allowed. The read and the write run in one
- * transaction. Two requests at the same moment can both read the same count, so the limit is approximate
- * by at most the number of simultaneous requests.
+ * Counts an attempt against one key and returns whether it is allowed.
+ *
+ * The decision is made in one SQL statement. An insert that conflicts with an existing key takes the
+ * row lock and re-checks the WHERE clause against the locked row, so two simultaneous requests cannot
+ * both read "count < limit" and both be allowed. A denied attempt matches no row and is not counted.
+ * The window rules are the same as `decideAttempt` in src/features/rate-limit/window.ts: a window
+ * has ended when its start is at or before `now - windowMs`.
  */
 export async function consumeAttempt(check: RateLimitCheck, now: Date = new Date()): Promise<{ allowed: boolean; retryAfterMs: number }> {
-  return prisma.$transaction(async (tx) => {
-    const row = await tx.rateLimit.findUnique({ where: { key: check.key }, select: { count: true, windowStart: true } });
-    const decision = decideAttempt(
-      row ? { count: row.count, windowStart: row.windowStart.getTime() } : null,
-      now.getTime(),
-      check,
-    );
-    const data = { count: decision.state.count, windowStart: new Date(decision.state.windowStart) };
-    await tx.rateLimit.upsert({ where: { key: check.key }, create: { key: check.key, ...data }, update: data });
-    return { allowed: decision.allowed, retryAfterMs: decision.retryAfterMs };
-  });
+  const cutoff = new Date(now.getTime() - check.windowMs);
+  const allowedRows = await prisma.$queryRaw<{ count: number }[]>`
+    INSERT INTO "RateLimit" ("key", "count", "windowStart")
+    VALUES (${check.key}, 1, ${now})
+    ON CONFLICT ("key") DO UPDATE SET
+      "count" = CASE WHEN "RateLimit"."windowStart" <= ${cutoff} THEN 1 ELSE "RateLimit"."count" + 1 END,
+      "windowStart" = CASE WHEN "RateLimit"."windowStart" <= ${cutoff} THEN ${now} ELSE "RateLimit"."windowStart" END
+    WHERE "RateLimit"."windowStart" <= ${cutoff} OR "RateLimit"."count" < ${check.limit}
+    RETURNING "count"
+  `;
+  if (allowedRows.length === 1) return { allowed: true, retryAfterMs: 0 };
+
+  // Denied: nothing was written. Read the current window only to report how long to wait.
+  const row = await prisma.rateLimit.findUnique({ where: { key: check.key }, select: { count: true, windowStart: true } });
+  const decision = decideAttempt(
+    row ? { count: row.count, windowStart: row.windowStart.getTime() } : null,
+    now.getTime(),
+    check,
+  );
+  return { allowed: decision.allowed, retryAfterMs: decision.retryAfterMs };
 }
 
 /**
