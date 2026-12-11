@@ -47,8 +47,15 @@ export function route<P extends Record<string, string> = Record<string, string>>
   };
 }
 
-/** Parses a JSON body, turning malformed JSON into a 400 instead of a 500. */
+/**
+ * Parses a JSON body, turning malformed JSON into a 400 instead of a 500.
+ * The Content-Type must be JSON: a form or text body is rejected rather than parsed as JSON.
+ */
 export async function readJson(req: Request): Promise<unknown> {
+  const type = req.headers.get("content-type") ?? "";
+  if (!/^application\/json\b/i.test(type.trim())) {
+    throw errors.badRequest("Request body must be sent as application/json.");
+  }
   try {
     return await req.json();
   } catch {
