@@ -400,13 +400,17 @@ export async function claimDueReminders(userId: string, now: Date = new Date()):
     include: taskInclude,
     take: 25,
   });
-  if (rows.length > 0) {
-    await prisma.task.updateMany({
-      where: { id: { in: rows.map((r) => r.id) } },
+  // Claim each reminder with a conditional write. Only the request that changes reminderSentAt
+  // from null returns the reminder, so two tabs reading at the same moment cannot both show it.
+  const claimed: typeof rows = [];
+  for (const row of rows) {
+    const result = await prisma.task.updateMany({
+      where: { id: row.id, reminderSentAt: null },
       data: { reminderSentAt: now },
     });
+    if (result.count === 1) claimed.push(row);
   }
-  return rows.map(toTask);
+  return claimed.map(toTask);
 }
 
 /* ----- Dashboard queries. The client sends its own clock (see clientTimeSchema). ----- */
