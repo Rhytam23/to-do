@@ -75,3 +75,26 @@ Indexes: `(userId, deletedAt, completedAt)`, `(userId, dueAt)`, `(userId, projec
 
 Every personal query is scoped by `userId`. Team queries check membership before reading or writing, and
 return 404 to non-members. These rules are enforced in `src/services/`, not in the UI.
+
+## Account deletion and export (issue #71)
+
+`DELETE /api/me` permanently deletes the signed-in user after password verification (bcrypt, same
+check as login). Google-only accounts (no `passwordHash`) are refused with a clear error for now.
+`GET /api/me/export` returns the user's own data as JSON (tasks, projects, categories, calendar
+events, checkpoints), scoped by `userId`.
+
+Team-lead rule enforced by `src/services/account.service.ts` before deletion:
+
+- If the user is the **only Lead** of a team that still has other members, deletion is refused with
+  a clear message asking them to transfer leadership first.
+- If the user is the only Lead and the **only member** of a team (a solo team), that team is deleted.
+- If the team has **other Leads** besides this user, the team is kept; the user's membership is
+  removed by the `User -> TeamMembership` `onDelete: Cascade`.
+- Memberships in teams the user does not lead are removed by the same cascade.
+
+Schema cascades on `User` delete remove user-owned rows: sessions, password reset tokens, projects,
+tasks (and their tags/checklist/checkpoints/events links via task cascades), tags, categories,
+task checkpoints (as author), calendar events, team memberships, and invitations sent by the user
+(`invitedBy`). Invitations addressed to the user keep the row with `invitedUserId` set null
+(`onDelete: SetNull`). Tasks assigned to the user in other teams keep the row with `assigneeId`
+set null (`onDelete: SetNull`). No schema migration was required; this relies on existing cascades.

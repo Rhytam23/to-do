@@ -133,5 +133,10 @@ export const resetPasswordSchema = z.object({
     .refine((v) => Buffer.byteLength(v, "utf8") <= 72, "Password must be 72 bytes or fewer (about 72 English letters)."),
 });
 
+/** DELETE /api/me body. Password confirms account deletion. */
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, "Password is required."),
+});
+
 export type TaskCreateInput = z.infer<typeof taskCreateSchema>;
 export type TaskUpdateInput = z.infer<typeof taskUpdateSchema>;

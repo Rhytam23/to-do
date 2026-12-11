@@ -12,6 +12,7 @@ import { DEFAULT_SORTS, DEFAULT_VIEWS, NAME_MAX, type DefaultSort, type DefaultV
 import { CategoriesSection } from "./categories-section";
 import { SettingsSection } from "./settings-section";
 import { ConnectSection } from "./connect-section";
+import { YourDataSection } from "./your-data-section";
 
 const VIEW_LABELS: Record<DefaultView, string> = { today: "Today", upcoming: "Upcoming", all: "All tasks", inbox: "Inbox" };
 const SORT_LABELS: Record<DefaultSort, string> = { manual: "Manual order", due: "Due date", priority: "Priority", created: "Date created", title: "Title" };
@@ -41,6 +42,9 @@ export function SettingsModal({ open, onClose, name, email }: { open: boolean; o
         </SettingsSection>
         <SettingsSection title="Connect">
           <ConnectSection email={email} />
+        </SettingsSection>
+        <SettingsSection title="Your data">
+          <YourDataSection />
         </SettingsSection>
         <CategoriesSection />
       </div>
