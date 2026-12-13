@@ -1,7 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { errors } from "@/lib/errors";
-import { cellAt, ImportInputError, readCsvTable, decodeCsvBytes, type CsvRecord } from "@/features/import/csv";
+import { cellAt, ImportInputError, readCsvTable, decodeCsvBytes, tableFromRecords, type CsvRecord } from "@/features/import/csv";
+import { readXlsxRecords } from "@/features/import/xlsx";
 import { checkRoles, suggestRoles, type ColumnRole, indexOfRole } from "@/features/import/roles";
 import {
   DEFAULT_STATUS_MAP,
@@ -30,10 +31,13 @@ import { createProject } from "@/services/project.service";
 
 const PREVIEW_ROWS = 5;
 
-/** Turns feature-level input problems into the API error type. */
-function asApiError<T>(fn: () => T): T {
+export type ImportFileKind = "csv" | "xlsx";
+
+/** Reads the file into headers and rows, and turns feature-level input problems into the API error type. */
+async function readTable(bytes: Uint8Array, kind: ImportFileKind) {
   try {
-    return fn();
+    if (kind === "xlsx") return tableFromRecords(await readXlsxRecords(bytes));
+    return readCsvTable(decodeCsvBytes(bytes));
   } catch (err) {
     if (err instanceof ImportInputError) throw errors.badRequest(err.message);
     throw err;
@@ -48,8 +52,8 @@ export interface ImportPreview {
   roles: ColumnRole[];
 }
 
-export function previewImport(bytes: Uint8Array): ImportPreview {
-  const { headers, rows } = asApiError(() => readCsvTable(decodeCsvBytes(bytes)));
+export async function previewImport(bytes: Uint8Array, kind: ImportFileKind = "csv"): Promise<ImportPreview> {
+  const { headers, rows } = await readTable(bytes, kind);
   return {
     headers,
     sample: rows
@@ -68,8 +72,13 @@ interface Prepared {
 }
 
 /** Shared by check and import: read, check the mapping, validate every row. */
-function prepare(bytes: Uint8Array, roles: ColumnRole[], statusMap: Record<string, ImportStatus> | undefined): Prepared {
-  const { headers, rows } = asApiError(() => readCsvTable(decodeCsvBytes(bytes)));
+async function prepare(
+  bytes: Uint8Array,
+  kind: ImportFileKind,
+  roles: ColumnRole[],
+  statusMap: Record<string, ImportStatus> | undefined,
+): Promise<Prepared> {
+  const { headers, rows } = await readTable(bytes, kind);
   const roleError = checkRoles(roles, headers.length);
   if (roleError) throw errors.validation(roleError, { roles: roleError });
 
@@ -89,12 +98,13 @@ export interface ImportCheck {
 }
 
 /** Dry run: reports what an import would do. Writes nothing. */
-export function checkImport(
+export async function checkImport(
   bytes: Uint8Array,
+  kind: ImportFileKind,
   roles: ColumnRole[],
   statusMap: Record<string, ImportStatus> | undefined,
-): ImportCheck {
-  const { rows, effectiveMap, validation } = prepare(bytes, roles, statusMap);
+): Promise<ImportCheck> {
+  const { rows, effectiveMap, validation } = await prepare(bytes, kind, roles, statusMap);
   return {
     rowCount: rows.length,
     validCount: validation.valid.length,
@@ -120,11 +130,12 @@ function isUniqueViolation(err: unknown): boolean {
 export async function runImport(
   userId: string,
   bytes: Uint8Array,
+  kind: ImportFileKind,
   roles: ColumnRole[],
   statusMap: Record<string, ImportStatus> | undefined,
   strategy: DuplicateStrategy,
 ): Promise<ImportResult> {
-  const { validation } = prepare(bytes, roles, statusMap);
+  const { validation } = await prepare(bytes, kind, roles, statusMap);
 
   const result: ImportResult = {
     created: 0,

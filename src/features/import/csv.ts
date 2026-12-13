@@ -109,7 +109,11 @@ export function parseCsv(input: string): CsvRecord[] {
 
 /** Splits a file into its header and data records and enforces the row limit. */
 export function readCsvTable(text: string): { headers: string[]; rows: CsvRecord[] } {
-  const records = parseCsv(text);
+  return tableFromRecords(parseCsv(text));
+}
+
+/** Shared by CSV and XLSX: the first record is the header, the rest are data rows. */
+export function tableFromRecords(records: CsvRecord[]): { headers: string[]; rows: CsvRecord[] } {
   if (records.length === 0) {
     throw new ImportInputError("The file is empty.");
   }

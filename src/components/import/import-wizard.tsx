@@ -65,8 +65,9 @@ export function ImportWizard() {
     const picked = e.target.files?.[0] ?? null;
     reset();
     if (!picked) return;
-    if (!picked.name.toLowerCase().endsWith(".csv") && picked.type !== "text/csv") {
-      setError("Only .csv files can be imported.");
+    const lower = picked.name.toLowerCase();
+    if (!lower.endsWith(".csv") && !lower.endsWith(".xlsx") && picked.type !== "text/csv") {
+      setError("Only .csv and .xlsx files can be imported.");
       return;
     }
     if (picked.size > MAX_BYTES) {
@@ -157,13 +158,15 @@ export function ImportWizard() {
     <div className="space-y-6">
       <section className={`${cardClass} space-y-3 p-5`} aria-labelledby="import-step-1">
         <h2 id="import-step-1" className="text-base font-semibold text-ink">
-          1. Choose a CSV file
+          1. Choose a CSV or Excel file
         </h2>
-        <p className="text-sm text-muted">Up to 1 MB and 2000 rows. The first row must be column names. Dates use YYYY-MM-DD.</p>
+        <p className="text-sm text-muted">
+          Up to 1 MB and 2000 rows. The first row must be column names. Dates use YYYY-MM-DD. Excel files (.xlsx) use their first sheet.
+        </p>
         <input
           type="file"
-          accept=".csv,text/csv"
-          aria-label="CSV file"
+          accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          aria-label="CSV or Excel file"
           disabled={busy}
           onChange={onPick}
           className="text-sm text-ink file:mr-3 file:rounded-md file:border file:border-rule file:bg-surface file:px-3 file:py-2"

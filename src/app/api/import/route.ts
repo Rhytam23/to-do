@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/session";
 import { AppError, errors } from "@/lib/errors";
 import { ImportInputError, MAX_IMPORT_BYTES } from "@/features/import/csv";
 import { rolesFieldSchema, statusMapFieldSchema, duplicateFieldSchema, importActionSchema, parseJsonField } from "@/features/import/schemas";
-import { checkImport, previewImport, runImport } from "@/services/import.service";
+import { checkImport, previewImport, runImport, type ImportFileKind } from "@/services/import.service";
 
 /** Room for multipart headers around the file. The file itself is checked against MAX_IMPORT_BYTES. */
 const MULTIPART_OVERHEAD = 64 * 1024;
@@ -69,18 +69,22 @@ export const POST = route(async (req) => {
   }
 
   const file = form.get("file");
-  if (!(file instanceof File)) throw errors.badRequest("Choose a CSV file to upload.");
+  if (!(file instanceof File)) throw errors.badRequest("Choose a CSV or XLSX file to upload.");
   if (file.size > MAX_IMPORT_BYTES) throw new AppError(413, "BAD_REQUEST", "The file is larger than 1 MB.");
   const name = file.name.toLowerCase();
-  const looksLikeCsv = name.endsWith(".csv") || file.type === "text/csv";
-  if (!looksLikeCsv) throw errors.badRequest("Only .csv files can be imported.");
+  const kind: ImportFileKind | null = name.endsWith(".xlsx")
+    ? "xlsx"
+    : name.endsWith(".csv") || file.type === "text/csv"
+      ? "csv"
+      : null;
+  if (!kind) throw errors.badRequest("Only .csv and .xlsx files can be imported.");
 
   const action = importActionSchema.parse(form.get("action") ?? "preview");
   const bytes = new Uint8Array(await file.arrayBuffer());
 
   try {
     if (action === "preview") {
-      return json(previewImport(bytes));
+      return json(await previewImport(bytes, kind));
     }
 
     const roles = parseJsonField(String(form.get("roles") ?? ""), rolesFieldSchema);
@@ -88,11 +92,11 @@ export const POST = route(async (req) => {
     const statusMap = statusRaw === null ? undefined : parseJsonField(String(statusRaw), statusMapFieldSchema);
 
     if (action === "check") {
-      return json(checkImport(bytes, roles, statusMap));
+      return json(await checkImport(bytes, kind, roles, statusMap));
     }
 
     const duplicates = duplicateFieldSchema.parse(form.get("duplicates") ?? "skip");
-    return json(await runImport(user.id, bytes, roles, statusMap, duplicates));
+    return json(await runImport(user.id, bytes, kind, roles, statusMap, duplicates));
   } catch (err) {
     if (err instanceof ImportInputError) throw errors.badRequest(err.message);
     throw err;
