@@ -23,13 +23,22 @@ import { createProject } from "@/services/project.service";
 /*
  * CSV import. The preview and check steps only read the file. Only runImport writes.
  *
- * runImport is a partial import: valid rows are written one at a time and invalid rows are
+ * runImport is a partial import: valid rows are written in small parallel batches and invalid rows are
  * listed in the result, not rolled back. Each row is written in its own Prisma write, so a
  * failed row does not undo the others. Re-running the same file is safe, because every row
  * has a stable importKey guarded by the unique (userId, importKey) constraint.
  */
 
 const PREVIEW_ROWS = 5;
+
+/** Task writes in flight at once during runImport. Keeps the database pool busy without flooding it. */
+export const WRITE_BATCH_SIZE = 8;
+
+interface PendingWrite {
+  row: ImportRow;
+  kind: "created" | "updated";
+  run: () => Promise<{ id: string; completedAt: Date | null }>;
+}
 
 export type ImportFileKind = "csv" | "xlsx";
 
@@ -211,7 +220,38 @@ export async function runImport(
   let nextPosition = (agg._max.position ?? -1) + 1;
 
   // Rows are handled in file order, so a repeated row in the same file sees the one before it.
+  // Writes run in small batches. A batch never holds two rows with the same importKey, so a
+  // repeated row waits for the batch before it and then sees that row in byKey.
+  let batch: PendingWrite[] = [];
+  let batchKeys = new Set<string>();
+
+  const flush = async () => {
+    const outcomes = await Promise.allSettled(batch.map((w) => w.run()));
+    outcomes.forEach((outcome, i) => {
+      const write = batch[i];
+      if (outcome.status === "fulfilled") {
+        byKey.set(write.row.importKey, { id: outcome.value.id, deleted: false, completedAt: outcome.value.completedAt });
+        if (write.kind === "created") result.created++;
+        else result.updated++;
+      } else {
+        result.failed++;
+        result.errors.push({
+          line: write.row.line,
+          reasons: [
+            isUniqueViolation(outcome.reason)
+              ? "This row was imported by another request at the same time. Run the import again."
+              : "This row could not be saved.",
+          ],
+        });
+      }
+    });
+    batch = [];
+    batchKeys = new Set();
+  };
+
   for (const row of validation.valid) {
+    if (batch.length >= WRITE_BATCH_SIZE || batchKeys.has(row.importKey)) await flush();
+
     const existing = byKey.get(row.importKey) ?? null;
     const decision = decideWrite(existing, strategy);
     if (decision === "skip") {
@@ -220,29 +260,36 @@ export async function runImport(
     }
 
     try {
+      // Lists and tags are resolved here, in file order, so parallel writes never create one twice.
       const projectId = hasList ? await resolveProject(row.list) : undefined;
       const tags = hasTags ? await resolveTags(row.tags) : undefined;
       const dueAt = hasDue ? toDueAt(row) : undefined;
 
       if (decision === "create") {
-        const created = await prisma.task.create({
-          data: {
-            userId,
-            title: row.title,
-            notes: "",
-            projectId: projectId ?? null,
-            dueAt: dueAt ?? null,
-            dueHasTime: false,
-            priority: row.priority,
-            completedAt: row.status === "completed" ? new Date() : null,
-            position: nextPosition++,
-            importKey: row.importKey,
-            tags: { create: tags ?? [] },
+        const position = nextPosition++;
+        batch.push({
+          row,
+          kind: "created",
+          run: async () => {
+            const created = await prisma.task.create({
+              data: {
+                userId,
+                title: row.title,
+                notes: "",
+                projectId: projectId ?? null,
+                dueAt: dueAt ?? null,
+                dueHasTime: false,
+                priority: row.priority,
+                completedAt: row.status === "completed" ? new Date() : null,
+                position,
+                importKey: row.importKey,
+                tags: { create: tags ?? [] },
+              },
+              select: { id: true, completedAt: true },
+            });
+            return created;
           },
-          select: { id: true, completedAt: true },
         });
-        byKey.set(row.importKey, { id: created.id, deleted: false, completedAt: created.completedAt });
-        result.created++;
       } else if (existing) {
         // Overwrite the fields that the file provides. Unmapped columns leave the task alone.
         const data: Prisma.TaskUncheckedUpdateInput = { title: row.title };
@@ -257,14 +304,17 @@ export async function runImport(
         }
         if (hasTags) data.tags = { deleteMany: {}, create: tags ?? [] };
 
-        const updated = await prisma.task.update({
-          where: { id: existing.id },
-          data,
-          select: { completedAt: true },
+        const id = existing.id;
+        batch.push({
+          row,
+          kind: "updated",
+          run: async () => {
+            const updated = await prisma.task.update({ where: { id }, data, select: { completedAt: true } });
+            return { id, completedAt: updated.completedAt };
+          },
         });
-        byKey.set(row.importKey, { id: existing.id, deleted: false, completedAt: updated.completedAt });
-        result.updated++;
       }
+      batchKeys.add(row.importKey);
     } catch (err) {
       result.failed++;
       result.errors.push({
@@ -277,6 +327,7 @@ export async function runImport(
       });
     }
   }
+  await flush();
 
   result.errors.sort((a, b) => a.line - b.line);
   return result;
