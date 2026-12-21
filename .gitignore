@@ -48,6 +48,3 @@ next-env.d.ts
 
 # local agent worktrees (not project content)
 /.claude/
-
-# generated knowledge graph (local tooling output, rebuilt on demand)
-/graphify-out/
