@@ -72,7 +72,7 @@ The checks in STARTUP.md are the ones to run before a PR: `npx tsc --noEmit`, `n
 ## Debugging
 
 - **Server logs:** errors thrown in route handlers are logged with the prefix `[api] unexpected error`. Google sign-in failures log `[google] sign-in failed`.
-- **Password reset and invitations:** in development the mailer prints the message to the console with `[mailer]` lines. Nothing is sent to the recipient (see open issue #30).
+- **Password reset and invitations:** with `RESEND_API_KEY` and `MAIL_FROM` set, messages are sent through Resend. Without them, development logs only the recipient and subject (`[mailer] no mail provider configured`); the body, including any reset link, is never logged.
 - **Session state:** the session cookie is `todo_session`. It is `httpOnly`, and `Secure` only in production, so local HTTP works.
 - **Redirect loops:** `src/proxy.ts` redirects signed-in users away from the login page. A stale cookie can loop, which the `?expired=1` parameter prevents. See [ARCHITECTURE.md](ARCHITECTURE.md).
 

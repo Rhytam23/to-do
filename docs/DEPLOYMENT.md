@@ -19,6 +19,8 @@ Set these in **Vercel → Project → Settings → Environment Variables** for P
 | `APP_URL` | Yes | `https://your-project.vercel.app` | Public URL, no trailing slash. Used for Google redirects and links. |
 | `GOOGLE_CLIENT_ID` | No | `1234-abc.apps.googleusercontent.com` | Leave empty to hide Google sign-in |
 | `GOOGLE_CLIENT_SECRET` | No | `GOCSPX-...` | Secret. Set together with `GOOGLE_CLIENT_ID`. |
+| `RESEND_API_KEY` | Yes for email | `re_...` | Sends password-reset and team invitation emails. Secret. In production, sends fail until it is set. |
+| `MAIL_FROM` | Yes for email | `To-do <noreply@your-domain.com>` | Sender address; the domain must be verified with Resend. |
 | `CRON_SECRET` | No | a long random string | Protects `/api/cron/reminders`. Without it that route returns 503. Secret. |
 
 Google sign-in needs this redirect URI in the Google Cloud OAuth client:

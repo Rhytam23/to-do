@@ -61,7 +61,7 @@ Post-login redirects go through `safeNextPath` (`src/lib/safe-redirect.ts`), whi
 ## Logging
 
 - Unexpected errors are logged with `console.error` and the original error object. Do not log request bodies, passwords, session tokens or reset links.
-- **Known problem (issue #30):** the development mailer (`src/lib/mailer.ts`) prints every message, including password-reset links, to the server console. Until a real provider is added, those links appear in logs.
+- **Mail (issue #30):** `src/lib/mailer.ts` sends through Resend when `RESEND_API_KEY` and `MAIL_FROM` are set. Production with no provider fails closed. Message bodies, including reset links, are never logged.
 
 ## Open gaps
 
