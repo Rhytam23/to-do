@@ -86,11 +86,13 @@ export async function addCheckpoint(
   taskId: string,
   input: CheckpointInput,
 ): Promise<{ task: Task; checkpoint: CheckpointDto }> {
-  await assertOwnedPersonalTask(userId, taskId);
-  const task = await updateTask(userId, taskId, { progress: input.progress });
-  const row = await prisma.taskCheckpoint.create({
-    data: { taskId, authorId: userId, progress: input.progress, note: input.note },
-    select: checkpointSelect,
+  return prisma.$transaction(async (tx) => {
+    // updateTask checks personal ownership inside this same transaction.
+    const task = await updateTask(userId, taskId, { progress: input.progress }, tx);
+    const row = await tx.taskCheckpoint.create({
+      data: { taskId, authorId: userId, progress: input.progress, note: input.note },
+      select: checkpointSelect,
+    });
+    return { task, checkpoint: toDto(row) };
   });
-  return { task, checkpoint: toDto(row) };
 }

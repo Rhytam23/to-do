@@ -85,8 +85,8 @@ async function assertOwnedCategory(userId: string, categoryId: string | null | u
  */
 const PERSONAL = { teamId: null } as const;
 
-async function findOwnedTask(userId: string, id: string, includeDeleted = false) {
-  const row = await prisma.task.findFirst({
+async function findOwnedTask(userId: string, id: string, includeDeleted = false, db: Prisma.TransactionClient = prisma) {
+  const row = await db.task.findFirst({
     where: { id, userId, ...PERSONAL, ...(includeDeleted ? {} : { deletedAt: null }) },
   });
   if (!row) throw errors.notFound("Task");
@@ -180,8 +180,8 @@ export async function findRepeatSummary(
   );
 }
 
-export async function getTask(userId: string, id: string): Promise<Task> {
-  const row = await prisma.task.findFirst({
+export async function getTask(userId: string, id: string, db: Prisma.TransactionClient = prisma): Promise<Task> {
+  const row = await db.task.findFirst({
     where: { id, userId, ...PERSONAL, deletedAt: null },
     include: taskInclude,
   });
@@ -243,8 +243,10 @@ export async function createTask(userId: string, input: TaskCreateInput): Promis
   return getTask(userId, created.id);
 }
 
-export async function updateTask(userId: string, id: string, input: TaskUpdateInput): Promise<Task> {
-  const existing = await findOwnedTask(userId, id);
+export async function updateTask(
+  userId: string, id: string, input: TaskUpdateInput, transaction?: Prisma.TransactionClient,
+): Promise<Task> {
+  const existing = await findOwnedTask(userId, id, false, transaction);
   if (input.projectId !== undefined) await assertOwnedProject(userId, input.projectId);
   if (input.categoryId !== undefined) await assertOwnedCategory(userId, input.categoryId);
 
@@ -318,7 +320,7 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
     }
   }
 
-  await prisma.$transaction(async (tx) => {
+  const write = async (tx: Prisma.TransactionClient) => {
     if (Object.keys(data).length > 0) {
       await tx.task.update({ where: { id }, data });
     }
@@ -349,9 +351,11 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
         await tx.taskTag.create({ data: { taskId: id, tagId: tag.id } });
       }
     }
-  });
+  };
 
-  return getTask(userId, id);
+  if (transaction) await write(transaction);
+  else await prisma.$transaction(write);
+  return getTask(userId, id, transaction);
 }
 
 /** Soft delete (sets deletedAt) so the action can be undone. Subtasks go with their parent. */

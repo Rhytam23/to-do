@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { api, ApiError } from "@/lib/http";
+import { emitTasksChanged } from "@/hooks/use-projects";
+import type { Task } from "@/types/task";
 import type { CheckpointDto } from "@/services/checkpoint.service";
 
 /* ----- Pure history logic (unit-tested in tests/checkpoints.test.ts) ----- */
@@ -60,7 +62,13 @@ type LoadState = "loading" | "ready" | "error";
  * Checkpoint history for one task, with a form to add a checkpoint (progress and note).
  * Keyboard and screen-reader friendly: labelled fields, error and status messages in live regions.
  */
-export function CheckpointLog({ taskId, currentProgress }: { taskId: string; currentProgress: number }) {
+export function CheckpointLog({ taskId, currentProgress, onSaved, disabled, onSaving }: {
+  taskId: string;
+  currentProgress: number;
+  onSaved: (task: Task) => void;
+  disabled: boolean;
+  onSaving: (pending: boolean) => void;
+}) {
   const [history, setHistory] = useState<CheckpointHistoryItem[]>([]);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [progress, setProgress] = useState(String(currentProgress));
@@ -92,14 +100,9 @@ export function CheckpointLog({ taskId, currentProgress }: { taskId: string; cur
     return () => controller.abort();
   }, [endpoint]);
 
-  async function reloadHistory() {
-    const res = await api<{ checkpoints: CheckpointDto[] }>(endpoint);
-    setHistory(buildCheckpointHistory(res.checkpoints));
-    setLoadState("ready");
-  }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving || disabled || loadState === "loading") return;
     const value = Number(progress);
     if (progress.trim() === "" || !Number.isInteger(value) || value < 0 || value > 100) {
       setStatus(null);
@@ -108,17 +111,24 @@ export function CheckpointLog({ taskId, currentProgress }: { taskId: string; cur
     }
 
     setSaving(true);
+    onSaving(true);
     setFormError(null);
     setStatus(null);
     try {
-      await api(endpoint, { method: "POST", body: { progress: value, note: note.trim() } });
+      const { task, checkpoint } = await api<{ task: Task; checkpoint: CheckpointDto }>(endpoint, {
+        method: "POST", body: { progress: value, note: note.trim() },
+      });
+      onSaved(task);
+      emitTasksChanged();
+      setProgress(String(task.progress));
+      setHistory((items) => [...buildCheckpointHistory([checkpoint]), ...items].slice(0, 500));
       setNote("");
       setStatus(`Checkpoint saved at ${value}%.`);
-      await reloadHistory();
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : "Could not save the checkpoint. Try again.");
     } finally {
       setSaving(false);
+      onSaving(false);
     }
   }
 
@@ -203,7 +213,7 @@ export function CheckpointLog({ taskId, currentProgress }: { taskId: string; cur
 
         <button
           type="submit"
-          disabled={saving}
+          disabled={saving || disabled || loadState === "loading"}
           className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60 dark:bg-neutral-100 dark:text-neutral-900"
         >
           {saving ? "Saving…" : "Add checkpoint"}
