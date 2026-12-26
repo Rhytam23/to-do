@@ -13,7 +13,32 @@ export interface ParsedQuickAdd {
 const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 const WEEKDAY_PATTERN =
   "(sunday|sun|monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat)";
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTHS = [
+  "january", "february", "march", "april", "may", "june",
+  "july", "august", "september", "october", "november", "december",
+];
+const monthNames = [...MONTHS, ...MONTHS.map((name) => name.slice(0, 3)), "sept"];
+const MONTH_DATE = new RegExp(
+  "\\b(" + monthNames.join("|") + ")\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b" +
+    "(?!:\\d|\\s+(?:am|pm)\\b)(?:,?\\s+(\\d{4})\\b)?",
+  "i",
+);
+
+/** Reject dates that the Date constructor would silently move into a different month. */
+function calendarDate(year: number, month: number, day: number): Date | null {
+  const date = new Date(year, month, day);
+  return date.getFullYear() === year && date.getMonth() === month && date.getDate() === day ? date : null;
+}
+
+function nextMonthDay(now: Date, month: number, day: number): Date | null {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  // Leap days can be eight years apart across a century boundary.
+  for (let offset = 0; offset <= 8; offset++) {
+    const date = calendarDate(now.getFullYear() + offset, month, day);
+    if (date && date >= today) return date;
+  }
+  return null;
+}
 
 function weekdayIndex(word: string): number {
   return WEEKDAYS.indexOf(word.slice(0, 3).toLowerCase() as (typeof WEEKDAYS)[number]);
@@ -33,7 +58,7 @@ function nextWeekday(from: Date, target: number): Date {
  * Supported tokens:
  *   today | tonight | tomorrow | in 3 days | in 2 weeks
  *   monday..sunday (next occurrence), next monday
- *   Dec 5 | 2026-12-05
+ *   Dec 5 | December 5, 2026 | 2026-12-05
  *   5pm | 5:30 pm | at 17:00 | noon | midnight
  *   !low | !medium | !high (also !h, !m, !l)
  *   #tag (one or more)   @project
@@ -54,6 +79,9 @@ export function parseQuickAdd(input: string, now: Date = new Date()): ParsedQuic
 
   const strip = (re: RegExp) => {
     text = text.replace(re, " ");
+  };
+  const removeMatch = (match: RegExpExecArray) => {
+    text = text.slice(0, match.index) + " " + text.slice(match.index + match[0].length);
   };
 
   // Priority: !high, !h ...
@@ -80,7 +108,7 @@ export function parseQuickAdd(input: string, now: Date = new Date()): ParsedQuic
   const every = new RegExp(`\\bevery\\s+(day|daily|week|weekly|month|monthly|year|yearly|${WEEKDAY_PATTERN})\\b`, "i").exec(text);
   if (every) {
     const word = every[1].toLowerCase();
-    if (word.startsWith("day")) result.recurrence = "daily";
+    if (word === "day" || word === "daily") result.recurrence = "daily";
     else if (word.startsWith("week")) result.recurrence = "weekly";
     else if (word.startsWith("month")) result.recurrence = "monthly";
     else if (word.startsWith("year")) result.recurrence = "yearly";
@@ -88,64 +116,66 @@ export function parseQuickAdd(input: string, now: Date = new Date()): ParsedQuic
       result.recurrence = "weekly";
       recurringWeekday = weekdayIndex(word);
     }
-    strip(new RegExp(`\\bevery\\s+(day|daily|week|weekly|month|monthly|year|yearly|${WEEKDAY_PATTERN})\\b`, "i"));
+    removeMatch(every);
   }
 
   // Date
   let date: Date | null = null;
   const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text);
-  const monthName = new RegExp(`\\b(${MONTHS.join("|")})[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, "i").exec(text);
+  const monthName = MONTH_DATE.exec(text);
   const relative = /\b(today|tonight|tomorrow|tmr|tmrw)\b/i.exec(text);
   const inDays = /\bin\s+(\d{1,3})\s+(day|days|week|weeks)\b/i.exec(text);
   const weekday = new RegExp(`\\b(next\\s+)?${WEEKDAY_PATTERN}\\b`, "i").exec(text);
 
   if (iso) {
-    date = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
-    strip(/\b\d{4}-\d{2}-\d{2}\b/);
+    date = calendarDate(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    if (date) removeMatch(iso);
   } else if (monthName) {
-    const month = MONTHS.indexOf(monthName[1].slice(0, 3).toLowerCase());
-    let year = now.getFullYear();
-    date = new Date(year, month, Number(monthName[2]));
-    if (date.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) {
-      date = new Date(year + 1, month, Number(monthName[2]));
-    }
-    strip(new RegExp(`\\b(${MONTHS.join("|")})[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, "i"));
+    const month = MONTHS.findIndex((name) => name.startsWith(monthName[1].toLowerCase()));
+    const day = Number(monthName[2]);
+    date = monthName[3] ? calendarDate(Number(monthName[3]), month, day) : nextMonthDay(now, month, day);
+    if (date) removeMatch(monthName);
   } else if (relative) {
     const word = relative[1].toLowerCase();
     date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     if (word === "tomorrow" || word === "tmr" || word === "tmrw") date.setDate(date.getDate() + 1);
-    strip(/\b(today|tonight|tomorrow|tmr|tmrw)\b/i);
+    removeMatch(relative);
   } else if (inDays) {
     const n = Number(inDays[1]);
     date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     date.setDate(date.getDate() + (inDays[2].toLowerCase().startsWith("week") ? n * 7 : n));
-    strip(/\bin\s+\d{1,3}\s+(day|days|week|weeks)\b/i);
+    removeMatch(inDays);
   } else if (weekday) {
     date = nextWeekday(now, weekdayIndex(weekday[2]));
-    strip(new RegExp(`\\b(next\\s+)?${WEEKDAY_PATTERN}\\b`, "i"));
+    removeMatch(weekday);
   } else if (recurringWeekday !== null) {
     date = nextWeekday(now, recurringWeekday);
+  } else if (result.recurrence) {
+    // The task service needs a first due date to advance a repeating task.
+    date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   }
 
   // Time
   let hour: number | null = null;
   let minute = 0;
-  const ampm = /\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(text);
-  const twentyFour = /\b(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)\b/.exec(text);
-  const named = /\b(noon|midnight)\b/i.exec(text);
+  // Never consume the minutes of a malformed time or default an invalid date to today.
+  const timeText = !date && (iso || monthName) ? "" : text;
+  const ampm = /(?<!:)\b(?:at\s+)?(0?[1-9]|1[0-2])(?::([0-5]\d))?\s*(am|pm)\b/i.exec(timeText);
+  const twentyFour = /(?<!:)\b(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)\b(?!:|\s*(?:am|pm)\b)/i.exec(timeText);
+  const named = /\b(noon|midnight)\b/i.exec(timeText);
   if (ampm) {
     let h = Number(ampm[1]) % 12;
     if (ampm[3].toLowerCase() === "pm") h += 12;
     hour = h;
     minute = ampm[2] ? Number(ampm[2]) : 0;
-    strip(/\b(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/i);
+    removeMatch(ampm);
   } else if (twentyFour) {
     hour = Number(twentyFour[1]);
     minute = Number(twentyFour[2]);
-    strip(/\b(?:at\s+)?([01]?\d|2[0-3]):[0-5]\d\b/);
+    removeMatch(twentyFour);
   } else if (named) {
     hour = named[1].toLowerCase() === "noon" ? 12 : 0;
-    strip(/\b(noon|midnight)\b/i);
+    removeMatch(named);
   }
 
   if (hour !== null && !date) {

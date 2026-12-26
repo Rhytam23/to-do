@@ -56,6 +56,9 @@ Dependency direction: `app -> components/hooks -> lib/http`, and `app/api -> ser
   The schema avoids native enums, so the database stays portable across Postgres hosts.
 - **Soft delete for undo.** Deleted tasks keep `deletedAt` and can be restored. There is no trash view yet.
 - **Recurrence rolls forward.** Completing a recurring task moves its due date and keeps the same row.
+- **Quick Add** interprets dates and times in the browser's local time. A repeat rule without a date
+  starts today. A weekday rule starts on the next matching weekday. A month and day without a year
+  use the next valid occurrence, including today. Impossible dates and invalid times stay in the title.
 - **Sorting and filtering on the server.** Sorting lives in `features/tasks/query.ts`, which is pure and tested.
 - **Integer positions.** Manual order is saved as a reindex of the visible list.
 - **`cacheComponents` is off.** The app is per-user and dynamic.
