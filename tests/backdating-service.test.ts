@@ -67,11 +67,80 @@ function writtenData(): Record<string, unknown> {
   return (call as unknown as [{ data: Record<string, unknown> }])[0].data;
 }
 
-describe("updateTask back-entered finish dates", () => {
+describe("updateTask completion", () => {
   beforeEach(() => {
-    prismaMock.task.update.mockClear();
+    vi.clearAllMocks();
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
+  });
+
+  describe("schedule edits in the completing PATCH (#115)", () => {
+    const dueAt = local(2026, 12, 7, 12);
+    const reminderAt = local(2026, 12, 7, 11);
+    const checklist = [{ title: "Sign", done: true }];
+
+    it("advances the edited schedule and keeps the reminder cleared", async () => {
+      setRow({ recurrence: "daily", dueAt, reminderAt });
+      await updateTask("user-1", "task-1", {
+        progress: 100, recurrence: "weekly", dueAt: NOW.toISOString(), reminderAt: null, checklist,
+      });
+      expect(writtenData()).toMatchObject({
+        progress: 0, completedAt: null, dueAt: local(2026, 12, 15, 10), reminderAt: null,
+      });
+      expect(prismaMock.checklistItem.createMany).toHaveBeenCalledWith({
+        data: [{ taskId: "task-1", title: "Sign", position: 0, done: false }],
+      });
+    });
+
+    it("advances a new reminder when enabling recurrence", async () => {
+      setRow({ dueAt });
+      await updateTask("user-1", "task-1", {
+        completed: true, recurrence: "daily", reminderAt: reminderAt.toISOString(),
+      });
+      expect(writtenData()).toMatchObject({
+        dueAt: local(2026, 12, 8, 12), reminderAt: local(2026, 12, 8, 11), progress: 0,
+      });
+    });
+
+    it("uses the stored schedule and resets existing items for a simple completion", async () => {
+      setRow({ recurrence: "daily", dueAt, reminderAt });
+      await updateTask("user-1", "task-1", { completed: true });
+      expect(writtenData()).toMatchObject({
+        dueAt: local(2026, 12, 8, 12), reminderAt: local(2026, 12, 8, 11), progress: 0,
+      });
+      expect(prismaMock.checklistItem.updateMany).toHaveBeenCalledWith({
+        where: { taskId: "task-1" }, data: { done: false },
+      });
+    });
+
+    it("completes normally when the due date is cleared", async () => {
+      setRow({ recurrence: "daily", dueAt });
+      await updateTask("user-1", "task-1", { progress: 100, dueAt: null, checklist });
+      expect(writtenData()).toMatchObject({ progress: 100, completedAt: NOW, dueAt: null });
+      expect(prismaMock.checklistItem.createMany).toHaveBeenCalledWith({
+        data: [{ taskId: "task-1", title: "Sign", position: 0, done: true }],
+      });
+    });
+
+    it("allows a past finish when removing recurrence and moving the start earlier", async () => {
+      setRow({ recurrence: "daily", dueAt });
+      const finish = local(2026, 12, 2);
+      await updateTask("user-1", "task-1", {
+        progress: 100, recurrence: null, startAt: finish.toISOString(), completedAt: finish.toISOString(),
+      });
+      expect(writtenData()).toMatchObject({ progress: 100, completedAt: finish, recurrence: null });
+    });
+
+    it.each([
+      [{ recurrence: "daily" as const }, "Recurring tasks can't be back-dated."],
+      [{ startAt: NOW.toISOString() }, BEFORE_START_FINISH_MESSAGE],
+    ])("rejects an incompatible finish before saving %o", async (edit, message) => {
+      setRow({ dueAt });
+      await expect(updateTask("user-1", "task-1", {
+        ...edit, progress: 100, completedAt: START.toISOString(),
+      })).rejects.toThrow(message);
+      expect(prismaMock.task.update).not.toHaveBeenCalled();
+    });
   });
 
   it("stores a past finish date as entered, marked back-entered, with the entry time", async () => {
