@@ -55,6 +55,8 @@ Dependency direction: `app -> components/hooks -> lib/http`, and `app/api -> ser
 - **Prisma and PostgreSQL everywhere.** SQLite cannot run on Vercel, whose filesystem is read-only.
   The schema avoids native enums, so the database stays portable across Postgres hosts.
 - **Soft delete for undo.** Deleted tasks keep `deletedAt` and can be restored. There is no trash view yet.
+- **Completion undo** restores the previous progress. For a dated repeat it also restores the prior
+  due date, reminder and checklist. A normal reopen still caps progress at 99.
 - **Recurrence rolls forward.** Completing a recurring task moves its due date and keeps the same row.
 - **Sorting and filtering on the server.** Sorting lives in `features/tasks/query.ts`, which is pure and tested.
 - **Integer positions.** Manual order is saved as a reindex of the visible list.
