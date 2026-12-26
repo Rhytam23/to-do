@@ -55,7 +55,7 @@ Sessions are a random token in an httpOnly cookie. The server stores only its SH
 | GET | `/api/tasks/:id` | Read one task |
 | PATCH | `/api/tasks/:id` | Update fields, including `completed`, `progress`, `archived`, `checklist`, `tags`, `recurrence` |
 | DELETE | `/api/tasks/:id` | Soft delete (undo with restore) |
-| POST | `/api/tasks/:id/restore` | Undo a delete |
+| POST | `/api/tasks/:id/restore` | Restore the task and only subtasks deleted with it. Repeating the request leaves other deletions intact. |
 | GET, POST | `/api/tasks/:id/checkpoints` | Progress log for a personal task. POST also sets the task's progress. |
 | POST | `/api/tasks/reorder` | Save a manual order for the visible list |
 | GET | `/api/tasks/similar?title=` | Earlier personal tasks with the same title (case-insensitive, trimmed). Returns `summary` (`count`, `lastDoneDaysAgo`, `priority`, `deadlineGapDays`) or `null`. Read-only. Used by the new-task hint (#58). |
