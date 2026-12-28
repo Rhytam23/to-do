@@ -9,13 +9,15 @@ export const TEAM_POLL_MS = 15_000;
 
 type SnapshotResult =
   | { kind: "ok"; data: TeamSnapshot }
+  | { kind: "unchanged" }
   | { kind: "notFound" }
   | { kind: "error"; message: string }
   | { kind: "aborted" };
 
-async function fetchSnapshot(teamId: string, signal?: AbortSignal): Promise<SnapshotResult> {
+async function fetchSnapshot(teamId: string, page: number, version?: string, signal?: AbortSignal): Promise<SnapshotResult> {
   try {
-    const data = await api<TeamSnapshot>(`/api/teams/${encodeURIComponent(teamId)}/snapshot`, { signal });
+    const data = await api<TeamSnapshot | null>(`/api/teams/${encodeURIComponent(teamId)}/snapshot?page=${page}${version ? "&version=" + version : ""}`, { signal });
+    if (!data) return { kind: "unchanged" };
     return { kind: "ok", data };
   } catch (err) {
     if ((err as Error).name === "AbortError") return { kind: "aborted" };
@@ -27,18 +29,20 @@ async function fetchSnapshot(teamId: string, signal?: AbortSignal): Promise<Snap
 /**
  * Loads the team snapshot and keeps it fresh. Polls every 15 seconds, pauses while the tab
  * is hidden, and refreshes straight away when the tab becomes visible again.
- * The whole snapshot is applied on every poll, because phase edits do not change `version`.
+ * Unchanged polls return no body after membership verification.
  */
-export function useTeamSnapshot(teamId: string) {
+export function useTeamSnapshot(teamId: string, page = 1) {
   const [snapshot, setSnapshot] = useState<TeamSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const requestCounter = useRef(0);
-  const lastJson = useRef<string | null>(null);
+  const version = useRef<string | null>(null);
 
   const applyResult = useCallback((id: number, result: SnapshotResult) => {
     if (result.kind === "aborted" || id !== requestCounter.current) return; // stale or cancelled
     if (result.kind === "notFound") {
+      version.current = null;
+      setSnapshot(null);
       setNotFound(true);
       return;
     }
@@ -46,9 +50,8 @@ export function useTeamSnapshot(teamId: string) {
       setError(result.message);
       return;
     }
-    const json = JSON.stringify(result.data);
-    if (json !== lastJson.current) {
-      lastJson.current = json;
+    if (result.kind === "ok") {
+      version.current = result.data.version;
       setSnapshot(result.data);
     }
     setError(null);
@@ -61,7 +64,7 @@ export function useTeamSnapshot(teamId: string) {
 
     const load = () => {
       const id = ++requestCounter.current;
-      void fetchSnapshot(teamId, controller.signal).then((result) => applyResult(id, result));
+      void fetchSnapshot(teamId, page, version.current ?? undefined, controller.signal).then((result) => applyResult(id, result));
     };
     const stop = () => {
       if (timer !== undefined) {
@@ -90,13 +93,13 @@ export function useTeamSnapshot(teamId: string) {
       controller.abort();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [teamId, applyResult]);
+  }, [teamId, page, applyResult]);
 
   /** Call after a local change so the change shows without waiting for the next poll. */
   const reload = useCallback(async () => {
     const id = ++requestCounter.current;
-    applyResult(id, await fetchSnapshot(teamId));
-  }, [teamId, applyResult]);
+    applyResult(id, await fetchSnapshot(teamId, page));
+  }, [teamId, page, applyResult]);
 
   return { snapshot, error, notFound, reload };
 }

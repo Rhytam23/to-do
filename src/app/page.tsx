@@ -5,17 +5,17 @@ import { getCurrentUser } from "@/lib/session";
 import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 
 export const metadata: Metadata = {
-  title: "Write your day down",
-  description: "A daybook for your tasks. Type what you need to do the way you'd say it, and see what is due.",
+  title: "Shared task management",
+  description: "Assign tasks, track progress and plan a roadmap with your team.",
 };
 
 /**
- * Public landing page. Signed-in users go straight to their home dashboard.
+ * Public landing page. Signed-in users go straight to their teams.
  * The example list is a static picture of the product, so its rows are illustrative.
  */
 export default async function Home() {
   const user = await getCurrentUser();
-  if (user) redirect("/home");
+  if (user) redirect("/teams");
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -35,11 +35,10 @@ export default async function Home() {
         <section className="grid items-center gap-12 py-16 md:grid-cols-[1.1fr_1fr] md:py-24">
           <div>
             <h1 className="reveal font-display text-5xl leading-[1.05] tracking-tight text-ink sm:text-6xl">
-              Write your day down, then get on with it.
+              One place for your team?s work.
             </h1>
             <p className="reveal mt-6 max-w-md text-lg leading-relaxed text-muted" style={{ animationDelay: "120ms" }}>
-              Type a task the way you&apos;d say it: &ldquo;Pay rent tomorrow 5pm !high&rdquo;.
-              To-Do works out the date, the time and the priority, and shows you what is due today.
+              Invite teammates, assign work and see what?s due. Follow progress together from the first milestone to the final handoff.
             </p>
             <div className="reveal mt-8 flex flex-wrap items-center gap-3" style={{ animationDelay: "220ms" }}>
               <Link href="/signup" className={btnPrimary}>
@@ -56,12 +55,12 @@ export default async function Home() {
             className="reveal rounded-sm border border-rule bg-surface px-6 pb-2 pt-5"
             style={{ animationDelay: "260ms" }}
           >
-            <figcaption className="font-display text-2xl text-ink">Today</figcaption>
+            <figcaption className="font-display text-2xl text-ink">Launch team</figcaption>
             <ul className="mt-3 divide-y divide-rule tabular-nums" aria-hidden="true">
               <li className="flex items-center gap-3 py-3.5">
                 <span className="h-[18px] w-[18px] shrink-0 rounded-full border-2 border-edge" />
-                <span className="flex-1 text-sm text-ink">Pay rent</span>
-                <span className="text-xs text-muted">5:00 PM</span>
+                <span className="flex-1 text-sm text-ink">Review release notes</span>
+                <span className="text-xs text-muted">Priya ? 5 PM</span>
               </li>
               <li className="flex items-center gap-3 py-3.5">
                 <span className="h-[18px] w-[18px] shrink-0 rounded-full border-2 border-edge" />
@@ -75,7 +74,7 @@ export default async function Home() {
               </li>
               <li className="flex items-center gap-3 py-3.5">
                 <span className="h-[18px] w-[18px] shrink-0 rounded-full border-2 border-edge" />
-                <span className="flex-1 text-sm text-ink">Water the plants</span>
+                <span className="flex-1 text-sm text-ink">Approve artwork</span>
                 <span className="text-xs font-medium text-danger">Overdue by 2 days</span>
               </li>
             </ul>
@@ -85,28 +84,28 @@ export default async function Home() {
         <section aria-labelledby="features" className="grid gap-10 border-t border-rule py-14 sm:grid-cols-3">
           <h2 id="features" className="sr-only">What you get</h2>
           <div>
-            <h3 className="text-base font-semibold text-ink">Quick add</h3>
+            <h3 className="text-base font-semibold text-ink">Share the work</h3>
             <p className="mt-2 text-sm leading-relaxed text-muted">
-              Press Q and type. Dates, times, priorities, tags and lists are read from the words you use.
+              Invite teammates by email. Assign a clear owner to each task and follow their progress.
             </p>
           </div>
           <div>
-            <h3 className="text-base font-semibold text-ink">Today, upcoming, overdue</h3>
+            <h3 className="text-base font-semibold text-ink">Plan milestones</h3>
             <p className="mt-2 text-sm leading-relaxed text-muted">
-              See what needs you today, what is coming up, and what slipped. Lists keep the rest in order.
+              Organize work into phases with target dates and a roadmap everyone can see.
             </p>
           </div>
           <div>
-            <h3 className="text-base font-semibold text-ink">Repeats and reminders</h3>
+            <h3 className="text-base font-semibold text-ink">Stay in sync</h3>
             <p className="mt-2 text-sm leading-relaxed text-muted">
-              Set tasks to repeat on a schedule and track progress as you go. Reminders appear while the app is open. Undo any change you did not mean.
+              See changes to team tasks and milestones as you work. Each assignee controls their own progress.
             </p>
           </div>
         </section>
       </main>
 
       <footer className="mx-auto w-full max-w-5xl px-5 py-8 text-sm text-muted sm:px-8">
-        Your tasks belong to your account and nobody else&apos;s.
+        Team tasks are shared with members. Your private lists stay with your account.
       </footer>
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useTeamSnapshot } from "@/hooks/use-team-snapshot";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,7 +12,12 @@ import { roleLabel } from "./shared";
 
 /** One team: roster, roadmap and team tasks. Refreshes itself about every 15 seconds while visible. */
 export function TeamDetailView({ teamId }: { teamId: string }) {
-  const { snapshot, error, notFound, reload } = useTeamSnapshot(teamId);
+  const [page, setPage] = useState(1);
+  return <TeamPage key={teamId + ":" + page} teamId={teamId} page={page} setPage={setPage} />;
+}
+
+function TeamPage({ teamId, page, setPage }: { teamId: string; page: number; setPage: (page: number) => void }) {
+  const { snapshot, error, notFound, reload } = useTeamSnapshot(teamId, page);
 
   if (notFound) {
     return (
@@ -77,13 +83,20 @@ export function TeamDetailView({ teamId }: { teamId: string }) {
           <TeamRoadmap teamId={teamId} phases={snapshot.phases} isLead={isLead} onChanged={reload} />
         </div>
         <div>
+          {(page > 1 || snapshot.truncated) && (
+            <nav className="mb-4 flex items-center gap-4 text-sm" aria-label="Team task pages">
+              <button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+              Page {page}
+              <button disabled={!snapshot.truncated} onClick={() => setPage(page + 1)}>Next</button>
+            </nav>
+          )}
           <TeamTasks
             teamId={teamId}
             tasks={snapshot.tasks}
             members={snapshot.members}
             viewerUserId={snapshot.viewerUserId}
             isLead={isLead}
-            truncated={snapshot.truncated}
+            truncated={false}
             onChanged={reload}
           />
         </div>

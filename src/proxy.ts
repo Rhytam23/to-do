@@ -37,7 +37,7 @@ export function proxy(request: NextRequest) {
   // /login -> /home -> /login forever. The protected layout adds ?expired=1 when it sends people back.
   const sessionEnded = request.nextUrl.searchParams.has("expired");
   if (signedIn && !sessionEnded && AUTH_PAGES.includes(pathname)) {
-    return NextResponse.redirect(new URL("/home", request.url));
+    return NextResponse.redirect(new URL("/teams", request.url));
   }
   return NextResponse.next();
 }

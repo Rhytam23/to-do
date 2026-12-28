@@ -124,3 +124,5 @@ export before it can be used. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 The PR that added the v0.1 routes lists the database-backed behaviour as unverified: team 409s and
 race conditions, the calendar and analytics endpoints, and the CSV import under concurrent writes.
+
+Teams is the default signed-in workspace. GET /api/teams/{teamId}/snapshot accepts a one-based page and the previous opaque version. An unchanged snapshot returns 204 after membership checks. Only current members can load a team. Private lists remain account-scoped.
