@@ -130,5 +130,6 @@ export before it can be used. See [DEPLOYMENT.md](DEPLOYMENT.md).
 The PR that added the v0.1 routes lists the database-backed behaviour as unverified: team 409s and
 race conditions, the calendar and analytics endpoints, and the CSV import under concurrent writes.
 
+Home accepts weekStart at local Monday midnight. Needs attention accepts a one-based page of 200 items and returns page, tasks and total.
 GET /api/tasks accepts a one-based page. Each page contains up to 1,000 tasks in database order and truncated signals another page. Reorder accepts up to 1,000 open task IDs.
 For overdue queries send overdueNow and overdueDayStart together as ISO instants. Timed tasks use the first boundary and date-only tasks use local midnight. Search remains active.
