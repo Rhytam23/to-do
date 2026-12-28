@@ -12,7 +12,7 @@ Run these checks from the repository root with Node 22.
 
 Use a disposable PostgreSQL database on localhost. Set DATABASE_URL and DIRECT_URL to that database. Run npx prisma migrate deploy and set RATE_LIMIT_TEST_DB=1 to include real concurrent database tests. Keep this flag unset against shared databases.
 
-Run node scripts/check-workspace.mjs after building with Chrome installed. It starts a local server on port 3137, creates isolated accounts, verifies private data boundaries and checks assignee-only completion in a shared team. It leaves fixtures in the disposable database. GitHub Actions provisions a fresh PostgreSQL service per run.
+Run node scripts/check-workspace.mjs after building with Chrome installed. It starts a local server on port 3137, creates isolated accounts, verifies private data boundaries and checks verified invitations, assignee-only completion, polling, mobile layout, recurring Undo, reminders, CSV import and large lists. Set REVIEW_OUTPUT to a directory to capture desktop and mobile screenshots. The verification challenge uses a test fixture with external email disabled. It leaves fixtures in the disposable database. GitHub Actions provisions a fresh PostgreSQL service per run.
 
 ## Release
 
