@@ -82,10 +82,15 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
 
   const debouncedQ = useDebounced(filters.q, 250);
   const [now] = useState(() => new Date());
-  const query = useMemo(
+  const baseQuery = useMemo(
     () => buildQuery(view, { ...filters, q: debouncedQ }, now),
     [view, filters, debouncedQ, now],
   );
+  const filterKey = JSON.stringify({ view, filters, debouncedQ });
+  const [paging, setPaging] = useState({ filterKey, page: 1 });
+  if (paging.filterKey !== filterKey) setPaging({ filterKey, page: 1 });
+  const page = paging.filterKey === filterKey ? paging.page : 1;
+  const query = { ...baseQuery, page };
   const { tasks, truncated, error, loading, update, reorder, reload } = useTasks(query);
   const { projects, tags } = useProjects();
   const { categories } = useCategories();
@@ -256,10 +261,12 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
         </div>
       )}
 
-      {tasks && truncated && (
-        <p role="status" className="rounded-sm border border-rule bg-paper-2 px-4 py-3 text-sm text-muted">
-          Showing the first 1,000 tasks. Narrow your filters to see the rest.
-        </p>
+      {tasks && (truncated || page > 1) && (
+        <nav aria-label="Task pages" className="flex items-center gap-3 text-sm">
+          <button className={btnPrimary} disabled={page === 1} onClick={() => setPaging({ filterKey, page: page - 1 })}>Previous</button>
+          Page {page}
+          <button className={btnPrimary} disabled={!truncated} onClick={() => setPaging({ filterKey, page: page + 1 })}>Next</button>
+        </nav>
       )}
 
       {loading && <TaskListSkeleton />}

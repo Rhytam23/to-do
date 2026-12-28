@@ -2,7 +2,6 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { errors } from "@/lib/errors";
 import { nextOccurrence } from "@/features/recurrence/recurrence";
-import { sortTasks } from "@/features/tasks/query";
 import { completionLabel, resolveCompletion } from "@/features/tasks/completion";
 import { slotPositionsFor } from "@/features/tasks/reorder";
 import { normalizeTitle, summarizeRepeats, type RepeatSummary } from "@/features/tasks/repeat";
@@ -141,14 +140,31 @@ export async function listTasks(userId: string, query: TaskQuery): Promise<ListT
     };
   }
 
-  const rows = await prisma.task.findMany({
-    where,
-    include: taskInclude,
-    orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-    take: 1001,
-  });
-  const { items, truncated } = truncateList(rows, 1000);
-  return { tasks: sortTasks(items.map(toTask), query.sort ?? "manual"), truncated };
+  const limit = 1000;
+  let skip = ((query.page ?? 1) - 1) * limit;
+  const manual: Prisma.TaskOrderByWithRelationInput[] = [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }];
+  const orderBy: Prisma.TaskOrderByWithRelationInput[] =
+    query.sort === "title" ? [{ title: "asc" }, ...manual] :
+    query.sort === "created" ? [{ createdAt: "desc" }, { id: "asc" }] :
+    query.sort === "due" || query.sort === "priority" ? [{ dueAt: "asc" }, ...manual] : manual;
+
+  // Priority is a string column. Read the three disjoint groups in business order.
+  const groups = query.sort === "priority" && !query.priority ? ["high", "medium", "low"] : [query.priority];
+  const rows: TaskRow[] = [];
+  for (const priority of groups) {
+    const scoped = { ...where, priority };
+    if (skip && groups.length > 1) {
+      const count = await prisma.task.count({ where: scoped });
+      if (skip >= count) { skip -= count; continue; }
+    }
+    rows.push(...await prisma.task.findMany({
+      where: scoped, include: taskInclude, orderBy, skip, take: limit + 1 - rows.length,
+    }));
+    if (rows.length > limit) break;
+    skip = 0;
+  }
+  const { items, truncated } = truncateList(rows, limit);
+  return { tasks: items.map(toTask), truncated };
 }
 
 /**
@@ -378,15 +394,21 @@ export async function restoreTask(userId: string, id: string): Promise<Task> {
 export async function reorderTasks(userId: string, ids: string[]): Promise<void> {
   const unique = [...new Set(ids)];
   const rows = await prisma.task.findMany({
-    where: { userId, ...PERSONAL, deletedAt: null, archivedAt: null, parentId: null, id: { in: unique } },
+    where: { userId, ...PERSONAL, deletedAt: null, archivedAt: null, completedAt: null, parentId: null, id: { in: unique } },
     select: { id: true, position: true },
   });
   if (rows.length !== unique.length) throw errors.validation("Some tasks could not be reordered.");
   // Reordered tasks take the slots they already hold, so tasks outside a filtered view keep their place.
   const updates = slotPositionsFor(unique, new Map(rows.map((r) => [r.id, r.position])));
-  await prisma.$transaction(
-    updates.map((u) => prisma.task.update({ where: { id: u.id }, data: { position: u.position } })),
-  );
+  await prisma.$transaction(async (tx) => {
+    const values = Prisma.join(updates.map(({ id, position }) => Prisma.sql`(${id}, ${position}::integer)`));
+    const count = await tx.$executeRaw`
+      UPDATE "Task" t SET "position" = v.pos, "updatedAt" = NOW()
+      FROM (VALUES ${values}) AS v(id, pos)
+      WHERE t.id = v.id AND t."userId" = ${userId} AND t."teamId" IS NULL
+        AND t."parentId" IS NULL AND t."deletedAt" IS NULL AND t."archivedAt" IS NULL AND t."completedAt" IS NULL`;
+    if (count !== unique.length) throw errors.conflict("Tasks changed. Reload before reordering.");
+  });
 }
 
 /**
