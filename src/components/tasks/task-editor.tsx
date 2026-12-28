@@ -52,7 +52,7 @@ interface Draft {
   progress: number;
 }
 
-function draftFrom(target: EditorTarget): Draft {
+export function draftFrom(target: EditorTarget): Draft {
   const t = target.task;
   const d = target.defaults ?? {};
   return {
@@ -73,11 +73,27 @@ function draftFrom(target: EditorTarget): Draft {
   };
 }
 
+/** Apply saved progress and any rollover without discarding edits to other fields. */
+export function afterCheckpoint(draft: Draft, before: Task, saved: Task): Draft {
+  const previous = draftFrom({ task: before });
+  const next = draftFrom({ task: saved });
+  const keepSchedule = draft.date !== previous.date || draft.time !== previous.time;
+  return {
+    ...draft,
+    progress: next.progress,
+    finishedOn: next.finishedOn,
+    date: keepSchedule ? draft.date : next.date,
+    time: keepSchedule ? draft.time : next.time,
+    reminder: draft.reminder === previous.reminder ? next.reminder : draft.reminder,
+    checklist: draft.checklist === before.checklist ? next.checklist : draft.checklist,
+  };
+}
+
 /** Full task editor: every field from the brief, plus subtasks, checklist, progress and archive. */
 export function TaskEditor({ target, onClose }: Props) {
   const { projects } = useProjects();
   const toast = useToast();
-  const existing = target.task;
+  const [existing, setExisting] = useState(target.task);
   const categoryLabelId = useId();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(target));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -524,7 +540,16 @@ export function TaskEditor({ target, onClose }: Props) {
       {existing && (
         <div className="mt-5 space-y-5 border-t border-rule pt-5 dark:border-rule">
           <ProgressControl value={draft.progress} onChange={(progress) => set("progress", progress)} />
-          <CheckpointLog taskId={existing.id} currentProgress={existing.progress} />
+          <CheckpointLog
+            taskId={existing.id}
+            currentProgress={existing.progress}
+            disabled={saving}
+            onSaving={setSaving}
+            onSaved={(task) => {
+              setDraft((current) => afterCheckpoint(current, existing, task));
+              setExisting(task);
+            }}
+          />
         </div>
       )}
     </Sheet>
