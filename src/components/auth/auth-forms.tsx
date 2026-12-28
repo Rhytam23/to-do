@@ -151,7 +151,7 @@ export function SignupForm() {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Free, private, and works on any device."
+      subtitle="Start a shared workspace or join your team."
       footer={
         <>
           Already have an account? <Link href="/login" className="font-medium text-accent hover:underline dark:text-accent">Log in</Link>

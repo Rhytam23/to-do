@@ -35,10 +35,10 @@ export default async function Home() {
         <section className="grid items-center gap-12 py-16 md:grid-cols-[1.1fr_1fr] md:py-24">
           <div>
             <h1 className="reveal font-display text-5xl leading-[1.05] tracking-tight text-ink sm:text-6xl">
-              One place for your team?s work.
+              One place for your team&apos;s work.
             </h1>
             <p className="reveal mt-6 max-w-md text-lg leading-relaxed text-muted" style={{ animationDelay: "120ms" }}>
-              Invite teammates, assign work and see what?s due. Follow progress together from the first milestone to the final handoff.
+              Invite teammates, assign work and see what&apos;s due. Follow progress together from the first milestone to the final handoff.
             </p>
             <div className="reveal mt-8 flex flex-wrap items-center gap-3" style={{ animationDelay: "220ms" }}>
               <Link href="/signup" className={btnPrimary}>
@@ -60,7 +60,7 @@ export default async function Home() {
               <li className="flex items-center gap-3 py-3.5">
                 <span className="h-[18px] w-[18px] shrink-0 rounded-full border-2 border-edge" />
                 <span className="flex-1 text-sm text-ink">Review release notes</span>
-                <span className="text-xs text-muted">Priya ? 5 PM</span>
+                <span className="text-xs text-muted">Priya at 5 PM</span>
               </li>
               <li className="flex items-center gap-3 py-3.5">
                 <span className="h-[18px] w-[18px] shrink-0 rounded-full border-2 border-edge" />

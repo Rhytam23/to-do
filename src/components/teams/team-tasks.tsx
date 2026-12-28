@@ -61,7 +61,7 @@ export function TeamTasks({ teamId, tasks, members, viewerUserId, isLead, trunca
         Team tasks
       </h2>
 
-      <form onSubmit={createTask} noValidate className="mb-6 grid gap-3 rounded-lg border border-rule p-4 sm:grid-cols-2">
+      <form onSubmit={createTask} noValidate className="mb-6 grid grid-cols-1 gap-3 rounded-lg border border-rule p-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <TextInput
             label="New task"
@@ -170,7 +170,7 @@ function TeamTaskRow({ base, task, members, viewerUserId, isLead, onChanged }: T
   return (
     <li className="py-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 [overflow-wrap:anywhere]">
           <p className={`text-sm font-medium ${task.completed ? "text-muted line-through" : "text-ink"}`}>{task.title}</p>
           <p className="mt-0.5 text-xs text-muted">
             {assigneeLabel}
@@ -193,7 +193,7 @@ function TeamTaskRow({ base, task, members, viewerUserId, isLead, onChanged }: T
 
       {isAssignee && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-muted">
+          <label className="flex max-w-full items-center gap-2 text-xs text-muted">
             <span>Progress</span>
             <input
               type="range"
@@ -203,7 +203,7 @@ function TeamTaskRow({ base, task, members, viewerUserId, isLead, onChanged }: T
               value={draft}
               disabled={busy}
               onChange={(e) => setDraft(Number(e.target.value))}
-              className="w-32 accent-accent"
+              className="w-32 min-w-0 accent-accent"
               aria-label={`Set progress for ${task.title}`}
             />
             <span className="w-8 tabular-nums">{draft}%</span>
@@ -224,9 +224,9 @@ function TeamTaskRow({ base, task, members, viewerUserId, isLead, onChanged }: T
 
       {isLead && (
         <label className="mt-3 flex items-center gap-2 text-xs text-muted">
-          <span>Reassign to</span>
+          <span className="shrink-0">Reassign to</span>
           <select
-            className={selectClass}
+            className={`${selectClass} min-w-0 flex-1`}
             value={assignee ? task.assigneeId ?? "" : ""}
             disabled={busy}
             onChange={(e) => {
