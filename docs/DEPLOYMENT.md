@@ -51,9 +51,7 @@ Check **Runtime Logs** in Vercel if anything fails.
 
 ## Reminders on a schedule
 
-`/api/cron/reminders` exports only `POST`. A Vercel schedule calls `GET`, so a schedule needs a `GET` export
-before it works. No delivery channel is configured yet, so the route returns 503 and claims nothing.
-Adding a channel (Web Push or email) is tracked in the roadmap.
+Configure REMINDER_CHANNEL=email, CRON_SECRET, RESEND_API_KEY and MAIL_FROM. Schedule GET /api/cron/reminders every minute with Authorization Bearer followed by the secret. POST also works. Browser delivery remains available without a scheduler. Lost acknowledgements retry after three minutes. Delivery is at least once.
 
 ## Checks after deploying
 

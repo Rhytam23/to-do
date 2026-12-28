@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const prismaMock = vi.hoisted(() => ({
   task: {
     findMany: vi.fn(),
+    updateManyAndReturn: vi.fn(),
     updateMany: vi.fn(),
   },
 }));
@@ -79,6 +80,7 @@ describe("selectDeliveryChannel", () => {
 describe("deliverDueReminders", () => {
   beforeEach(() => {
     prismaMock.task.findMany.mockReset();
+    prismaMock.task.updateManyAndReturn.mockImplementation(() => prismaMock.task.findMany());
     prismaMock.task.updateMany.mockReset();
     prismaMock.task.updateMany.mockResolvedValue({ count: 1 });
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -113,8 +115,8 @@ describe("deliverDueReminders", () => {
     expect(report).toEqual({ channel: "fake", due: 2, delivered: 1, failed: 1 });
     expect(prismaMock.task.updateMany).toHaveBeenCalledTimes(1);
     expect(prismaMock.task.updateMany).toHaveBeenCalledWith({
-      where: { id: "t1", reminderSentAt: null },
-      data: { reminderSentAt: NOW },
+      where: expect.objectContaining({ id: { in: ["t1"] }, reminderSentAt: null, reminderLease: expect.any(String) }),
+      data: { reminderSentAt: NOW, reminderLease: null, reminderLeaseUntil: null },
     });
   });
 

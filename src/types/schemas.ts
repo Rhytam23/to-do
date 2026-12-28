@@ -144,3 +144,8 @@ export const deleteAccountSchema = z.object({
 
 export type TaskCreateInput = z.infer<typeof taskCreateSchema>;
 export type TaskUpdateInput = z.infer<typeof taskUpdateSchema>;
+
+export const reminderAckSchema = z.object({
+  lease: z.uuid(),
+  ids: z.array(z.string().min(1).max(64)).min(1).max(25),
+});

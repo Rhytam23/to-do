@@ -104,6 +104,8 @@ model Task {
   recurrence     String? // daily | weekly | monthly | yearly
   reminderAt     DateTime?
   reminderSentAt DateTime?
+  reminderLease String?
+  reminderLeaseUntil DateTime?
   deletedAt      DateTime? // soft delete, enables undo
   progress       Int       @default(0) // 0-100. 100 means completed; reopening caps it at 99.
   archivedAt     DateTime? // archived tasks are hidden from every view except Archived
@@ -129,6 +131,7 @@ model Task {
   @@unique([userId, importKey])
   @@index([userId, deletedAt, completedAt])
   @@index([userId, dueAt])
+  @@index([reminderSentAt, reminderAt])
   @@index([userId, projectId, position])
   @@index([userId, archivedAt])
   @@index([teamId, deletedAt])

@@ -296,7 +296,11 @@ export async function updateTask(
   if (input.recurrence !== undefined) data.recurrence = input.recurrence;
   if (input.reminderAt !== undefined) {
     data.reminderAt = reminderAt;
-    data.reminderSentAt = null; // a new reminder time should fire again
+    if (existing.reminderAt?.getTime() !== data.reminderAt?.getTime()) {
+      data.reminderSentAt = null;
+      data.reminderLease = null;
+      data.reminderLeaseUntil = null;
+    }
   }
   if (input.archived !== undefined) data.archivedAt = input.archived ? now : null;
 
@@ -332,6 +336,8 @@ export async function updateTask(
     data.completedAt = null;
     data.progress = 0;
     data.reminderSentAt = null;
+    data.reminderLease = null;
+    data.reminderLeaseUntil = null;
     data.completionRecordedAt = null;
     data.completionBackdated = false;
     if (reminderAt) data.reminderAt = new Date(reminderAt.getTime() + delta);
@@ -432,37 +438,6 @@ export async function reorderTasks(userId: string, ids: string[]): Promise<void>
         AND t."parentId" IS NULL AND t."deletedAt" IS NULL AND t."archivedAt" IS NULL AND t."completedAt" IS NULL`;
     if (count !== unique.length) throw errors.conflict("Tasks changed. Reload before reordering.");
   });
-}
-
-/**
- * Returns reminders that are due and not yet sent, and marks them as sent in one step
- * so the same reminder is never delivered twice.
- */
-export async function claimDueReminders(userId: string, now: Date = new Date()): Promise<Task[]> {
-  const rows = await prisma.task.findMany({
-    where: {
-      userId,
-      ...PERSONAL,
-      deletedAt: null,
-      archivedAt: null,
-      completedAt: null,
-      reminderAt: { lte: now },
-      reminderSentAt: null,
-    },
-    include: taskInclude,
-    take: 25,
-  });
-  // Claim each reminder with a conditional write. Only the request that changes reminderSentAt
-  // from null returns the reminder, so two tabs reading at the same moment cannot both show it.
-  const claimed: typeof rows = [];
-  for (const row of rows) {
-    const result = await prisma.task.updateMany({
-      where: { id: row.id, reminderSentAt: null },
-      data: { reminderSentAt: now },
-    });
-    if (result.count === 1) claimed.push(row);
-  }
-  return claimed.map(toTask);
 }
 
 /* ----- Dashboard queries. The client sends its own clock (see clientTimeSchema). ----- */
