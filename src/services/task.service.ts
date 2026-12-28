@@ -9,7 +9,7 @@ import { lateHistoryByType, latenessForTitle, rankDoFirst } from "@/features/tas
 import { resolveStartAt } from "@/features/tasks/start";
 import { checkFinishInstant } from "@/features/tasks/backdating";
 import { truncateList } from "@/features/tasks/truncate";
-import type { Task, TaskQuery } from "@/types/task";
+import type { Recurrence, Task, TaskQuery } from "@/types/task";
 import type { TaskCreateInput, TaskUpdateInput } from "@/types/schemas";
 
 /*
@@ -84,8 +84,8 @@ async function assertOwnedCategory(userId: string, categoryId: string | null | u
  */
 const PERSONAL = { teamId: null } as const;
 
-async function findOwnedTask(userId: string, id: string, includeDeleted = false) {
-  const row = await prisma.task.findFirst({
+async function findOwnedTask(userId: string, id: string, includeDeleted = false, db: Prisma.TransactionClient = prisma) {
+  const row = await db.task.findFirst({
     where: { id, userId, ...PERSONAL, ...(includeDeleted ? {} : { deletedAt: null }) },
   });
   if (!row) throw errors.notFound("Task");
@@ -131,7 +131,13 @@ export async function listTasks(userId: string, query: TaskQuery): Promise<ListT
       { notes: { contains: query.q, mode: "insensitive" } },
     ];
   }
-  if (query.noDue) {
+  if (query.overdueNow && query.overdueDayStart) {
+    where.completedAt = null;
+    where.AND = [{ OR: [
+      { dueHasTime: true, dueAt: { lt: new Date(query.overdueNow) } },
+      { dueHasTime: false, dueAt: { lt: new Date(query.overdueDayStart) } },
+    ] }];
+  } else if (query.noDue) {
     where.dueAt = null;
   } else if (query.dueFrom || query.dueTo) {
     where.dueAt = {
@@ -196,8 +202,8 @@ export async function findRepeatSummary(
   );
 }
 
-export async function getTask(userId: string, id: string): Promise<Task> {
-  const row = await prisma.task.findFirst({
+export async function getTask(userId: string, id: string, db: Prisma.TransactionClient = prisma): Promise<Task> {
+  const row = await db.task.findFirst({
     where: { id, userId, ...PERSONAL, deletedAt: null },
     include: taskInclude,
   });
@@ -259,24 +265,37 @@ export async function createTask(userId: string, input: TaskCreateInput): Promis
   return getTask(userId, created.id);
 }
 
-export async function updateTask(userId: string, id: string, input: TaskUpdateInput): Promise<Task> {
-  const existing = await findOwnedTask(userId, id);
+function updatedDate(value: string | null | undefined, current: Date | null): Date | null {
+  if (value === undefined) return current;
+  return value === null ? null : new Date(value);
+}
+
+export async function updateTask(
+  userId: string, id: string, input: TaskUpdateInput, transaction?: Prisma.TransactionClient,
+): Promise<Task> {
+  const existing = await findOwnedTask(userId, id, false, transaction);
   if (input.projectId !== undefined) await assertOwnedProject(userId, input.projectId);
   if (input.categoryId !== undefined) await assertOwnedCategory(userId, input.categoryId);
 
   const now = new Date();
   const data: Prisma.TaskUncheckedUpdateInput = {};
+  // Completion uses the schedule after this PATCH. Only omitted fields keep their old values.
+  const recurrence = input.recurrence === undefined ? existing.recurrence : input.recurrence;
+  const dueAt = updatedDate(input.dueAt, existing.dueAt);
+  const reminderAt = updatedDate(input.reminderAt, existing.reminderAt);
+  const startAt = input.startAt === undefined ? existing.startAt : resolveStartAt(input.startAt, existing.createdAt);
+
   if (input.title !== undefined) data.title = input.title;
   if (input.notes !== undefined) data.notes = input.notes ?? "";
   if (input.projectId !== undefined) data.projectId = input.projectId;
   if (input.categoryId !== undefined) data.categoryId = input.categoryId;
-  if (input.dueAt !== undefined) data.dueAt = input.dueAt ? new Date(input.dueAt) : null;
+  if (input.dueAt !== undefined) data.dueAt = dueAt;
   if (input.dueHasTime !== undefined) data.dueHasTime = input.dueHasTime;
-  if (input.startAt !== undefined) data.startAt = resolveStartAt(input.startAt, existing.createdAt);
+  if (input.startAt !== undefined) data.startAt = startAt;
   if (input.priority !== undefined) data.priority = input.priority;
   if (input.recurrence !== undefined) data.recurrence = input.recurrence;
   if (input.reminderAt !== undefined) {
-    data.reminderAt = input.reminderAt ? new Date(input.reminderAt) : null;
+    data.reminderAt = reminderAt;
     data.reminderSentAt = null; // a new reminder time should fire again
   }
   if (input.archived !== undefined) data.archivedAt = input.archived ? now : null;
@@ -291,7 +310,7 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
   // Back-entered finish date (issue #57). Only for a completed, non-recurring task.
   let finishAt: Date | null = null;
   if (input.completedAt !== undefined) {
-    if (existing.recurrence) {
+    if (recurrence) {
       const message = "Recurring tasks can't be back-dated.";
       throw errors.validation(message, { completedAt: message });
     }
@@ -300,23 +319,22 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
       throw errors.validation(message, { completedAt: message });
     }
     finishAt = new Date(input.completedAt);
-    const problem = checkFinishInstant(finishAt, existing.startAt, now);
+    const problem = checkFinishInstant(finishAt, startAt, now);
     if (problem) throw errors.validation(problem, { completedAt: problem });
   }
 
   // Recurring tasks roll forward to the next occurrence instead of completing.
   let rolledForward = false;
-  if (state.completes && existing.recurrence && existing.dueAt) {
-    const rule = existing.recurrence as Parameters<typeof nextOccurrence>[1];
-    const next = nextOccurrence(existing.dueAt, rule);
-    const delta = next.getTime() - existing.dueAt.getTime();
+  if (state.completes && recurrence && dueAt) {
+    const next = nextOccurrence(dueAt, recurrence as Recurrence);
+    const delta = next.getTime() - dueAt.getTime();
     data.dueAt = next;
     data.completedAt = null;
     data.progress = 0;
     data.reminderSentAt = null;
     data.completionRecordedAt = null;
     data.completionBackdated = false;
-    if (existing.reminderAt) data.reminderAt = new Date(existing.reminderAt.getTime() + delta);
+    if (reminderAt) data.reminderAt = new Date(reminderAt.getTime() + delta);
     rolledForward = true;
   } else if (input.progress !== undefined || input.completed !== undefined || finishAt) {
     data.completedAt = finishAt ?? state.completedAt;
@@ -334,22 +352,22 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
     }
   }
 
-  await prisma.$transaction(async (tx) => {
+  const write = async (tx: Prisma.TransactionClient) => {
     if (Object.keys(data).length > 0) {
       await tx.task.update({ where: { id }, data });
-    }
-
-    if (rolledForward) {
-      await tx.checklistItem.updateMany({ where: { taskId: id }, data: { done: false } });
     }
 
     if (input.checklist !== undefined) {
       await tx.checklistItem.deleteMany({ where: { taskId: id } });
       if (input.checklist.length > 0) {
         await tx.checklistItem.createMany({
-          data: input.checklist.map((item, i) => ({ taskId: id, title: item.title, done: item.done, position: i })),
+          data: input.checklist.map((item, i) => ({
+            taskId: id, title: item.title, done: rolledForward ? false : item.done, position: i,
+          })),
         });
       }
+    } else if (rolledForward) {
+      await tx.checklistItem.updateMany({ where: { taskId: id }, data: { done: false } });
     }
 
     if (input.tags !== undefined) {
@@ -365,9 +383,11 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
         await tx.taskTag.create({ data: { taskId: id, tagId: tag.id } });
       }
     }
-  });
+  };
 
-  return getTask(userId, id);
+  if (transaction) await write(transaction);
+  else await prisma.$transaction(write);
+  return getTask(userId, id, transaction);
 }
 
 /** Soft delete (sets deletedAt) so the action can be undone. Subtasks go with their parent. */
@@ -375,18 +395,21 @@ export async function deleteTask(userId: string, id: string): Promise<void> {
   await findOwnedTask(userId, id);
   const now = new Date();
   await prisma.task.updateMany({
-    where: { userId, deletedAt: null, OR: [{ id }, { parentId: id }] },
+    where: { userId, ...PERSONAL, deletedAt: null, OR: [{ id }, { parentId: id }] },
     data: { deletedAt: now },
   });
 }
 
 /** Reverses a soft delete. Used by the undo toast. */
 export async function restoreTask(userId: string, id: string): Promise<Task> {
-  await findOwnedTask(userId, id, true);
-  await prisma.task.updateMany({
-    where: { userId, deletedAt: { not: null }, OR: [{ id }, { parentId: id }] },
-    data: { deletedAt: null },
-  });
+  const task = await findOwnedTask(userId, id, true);
+  // deleteTask stamps the parent and its active children in a single update.
+  if (task.deletedAt) {
+    await prisma.task.updateMany({
+      where: { userId, ...PERSONAL, deletedAt: task.deletedAt, OR: [{ id }, { parentId: id }] },
+      data: { deletedAt: null },
+    });
+  }
   return getTask(userId, id);
 }
 
@@ -475,7 +498,7 @@ export async function listNeedsAttention(userId: string, time: ClientTime, take 
 
 /**
  * Open tasks due today (local day) and later, plus tasks completed in the last 7 days.
- * Also ranks every open task into the Do first order (issue #67).
+ * Also ranks a bounded set of open tasks into the Do first order (issue #67).
  */
 export async function getHomeSummary(userId: string, time: ClientTime) {
   const owned = { ...LIVE, userId };
@@ -502,7 +525,7 @@ export async function getHomeSummary(userId: string, time: ClientTime) {
   };
   const attention = listNeedsAttention(userId, time, 3);
 
-  const [todayTotal, todayRows, upcomingTotal, upcomingRows, completedTotal, completedRows, needs, openRows, historyRows] =
+  const [todayTotal, todayRows, upcomingTotal, upcomingRows, completedTotal, completedRows, needs, openTotal, openRows, historyRows] =
     await Promise.all([
       prisma.task.count({ where: todayWhere }),
       prisma.task.findMany({ where: todayWhere, include: taskInclude, orderBy: [{ dueAt: "asc" }, { position: "asc" }], take: 5 }),
@@ -511,22 +534,28 @@ export async function getHomeSummary(userId: string, time: ClientTime) {
       prisma.task.count({ where: completedWhere }),
       prisma.task.findMany({ where: completedWhere, include: taskInclude, orderBy: { completedAt: "desc" }, take: 3 }),
       attention,
-      prisma.task.findMany({ where: owned, include: taskInclude }),
+      prisma.task.count({ where: owned }),
+      prisma.task.findMany({
+        where: owned,
+        select: { id: true, title: true, dueAt: true, dueHasTime: true, priority: true, completedAt: true },
+        orderBy: [{ dueAt: "asc" }, { position: "asc" }, { id: "asc" }],
+        take: 500,
+      }),
       prisma.task.findMany({
         where: historyWhere,
+        orderBy: [{ completedAt: "desc" }, { id: "asc" }], take: 2000,
         select: { title: true, dueAt: true, dueHasTime: true, completedAt: true },
       }),
     ]);
 
-  const openTasks = openRows.map(toTask);
   const history = lateHistoryByType(historyRows);
   const ranked = rankDoFirst(
-    openTasks.map((task) => ({
+    openRows.map((task) => ({
       id: task.id,
       title: task.title,
       dueAt: task.dueAt ? new Date(task.dueAt) : null,
       dueHasTime: task.dueHasTime,
-      priority: task.priority,
+      priority: task.priority as Task["priority"],
       completedAt: task.completedAt ? new Date(task.completedAt) : null,
       lateness: latenessForTitle(task.title, history),
     })),
@@ -534,7 +563,9 @@ export async function getHomeSummary(userId: string, time: ClientTime) {
     time.dayStart,
   );
 
-  const byId = new Map(openTasks.map((task) => [task.id, task]));
+  const ids = ranked.slice(0, 3).map(({ task }) => task.id);
+  const top = await prisma.task.findMany({ where: { ...owned, id: { in: ids } }, include: taskInclude });
+  const byId = new Map(top.map((task) => [task.id, toTask(task)]));
   const doFirstTasks: Task[] = [];
   const reasons: Record<string, string> = {};
   for (const item of ranked.slice(0, 3)) {
@@ -545,7 +576,7 @@ export async function getHomeSummary(userId: string, time: ClientTime) {
   }
 
   return {
-    doFirst: { total: openTasks.length, tasks: doFirstTasks, reasons },
+    doFirst: { total: openTotal, tasks: doFirstTasks, reasons },
     today: { total: todayTotal, tasks: todayRows.map(toTask) },
     needsAttention: { total: needs.total, tasks: needs.tasks.slice(0, 3) },
     upcoming: { total: upcomingTotal, tasks: upcomingRows.map(toTask) },
