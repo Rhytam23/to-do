@@ -369,18 +369,21 @@ export async function deleteTask(userId: string, id: string): Promise<void> {
   await findOwnedTask(userId, id);
   const now = new Date();
   await prisma.task.updateMany({
-    where: { userId, deletedAt: null, OR: [{ id }, { parentId: id }] },
+    where: { userId, ...PERSONAL, deletedAt: null, OR: [{ id }, { parentId: id }] },
     data: { deletedAt: now },
   });
 }
 
 /** Reverses a soft delete. Used by the undo toast. */
 export async function restoreTask(userId: string, id: string): Promise<Task> {
-  await findOwnedTask(userId, id, true);
-  await prisma.task.updateMany({
-    where: { userId, deletedAt: { not: null }, OR: [{ id }, { parentId: id }] },
-    data: { deletedAt: null },
-  });
+  const task = await findOwnedTask(userId, id, true);
+  // deleteTask stamps the parent and its active children in a single update.
+  if (task.deletedAt) {
+    await prisma.task.updateMany({
+      where: { userId, ...PERSONAL, deletedAt: task.deletedAt, OR: [{ id }, { parentId: id }] },
+      data: { deletedAt: null },
+    });
+  }
   return getTask(userId, id);
 }
 
