@@ -128,7 +128,7 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
     const completing = !task.completed;
     const snapshot = task;
     try {
-      await update(
+      const saved = await update(
         task.id,
         { completed: completing },
         { completed: completing, completedAt: completing ? new Date().toISOString() : null },
@@ -138,7 +138,10 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
         actionLabel: "Undo",
         onAction: async () => {
           try {
-            await update(snapshot.id, undoToggle(snapshot));
+            await update(snapshot.id, {
+              ...undoToggle(snapshot),
+              undoOccurrence: snapshot.recurrence && snapshot.dueAt && completing ? saved.updatedAt : undefined,
+            });
           } catch (err) {
             toast.show((err as Error).message);
           }

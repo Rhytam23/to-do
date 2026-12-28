@@ -41,6 +41,7 @@ export function TeamTasks({ teamId, tasks, members, viewerUserId, isLead, trunca
           title,
           assigneeId,
           priority,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           dueAt: fromDateInputValue(dueDate),
           dueHasTime: false,
         },
@@ -174,7 +175,7 @@ function TeamTaskRow({ base, task, members, viewerUserId, isLead, onChanged }: T
           <p className={`text-sm font-medium ${task.completed ? "text-muted line-through" : "text-ink"}`}>{task.title}</p>
           <p className="mt-0.5 text-xs text-muted">
             {assigneeLabel}
-            {task.dueAt ? `, due ${formatDay(task.dueAt)}` : ""}, {task.priority}
+            {task.dueAt ? `, due ${formatDay(task.dueAt, task.timeZone)}` : ""}, {task.priority}
           </p>
         </div>
         <span className="shrink-0 text-xs font-medium text-muted">{task.completed ? "Done" : `${task.progress}%`}</span>

@@ -99,6 +99,7 @@ task checkpoints (as author), calendar events, team memberships, and invitations
 (`onDelete: SetNull`). Tasks assigned to the user in other teams keep the row with `assigneeId`
 set null (`onDelete: SetNull`). No schema migration was required; this relies on existing cascades.
 
+Migration 20261228120000_schedule_history adds Task.timeZone and TaskOccurrence keyed by task and scheduled instant. New dated repeats use calendar arithmetic in the saved zone. Undo removes that occurrence atomically. Existing rows have unknown zones until edited. Historical completions that have already been overwritten cannot be reconstructed.
 Migration 20261228110000_reminder_leases adds an expiring three-minute lease and due index. Only the matching lease may mark its batch delivered.
 Migration 20261228100000_invitation_verification adds nullable email verification time and a short-lived challenge digest and expiry. Existing accounts confirm their mailbox when opening invitations. Configure Resend before rollout.
 Migration 20261228090000_consistent_progress repairs completed rows below 100% and reopens inconsistent 100% rows with no finish time at 0%. Reimporting an open row preserves unfinished work.

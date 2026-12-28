@@ -116,6 +116,7 @@ export function TaskEditor({ target, onClose }: Props) {
     setErrors({});
     const { dueAt, dueHasTime } = fromLocalParts(draft.date, draft.time);
     const payload = {
+      timeZone: existing?.timeZone && existing.dueAt === dueAt ? existing.timeZone : Intl.DateTimeFormat().resolvedOptions().timeZone,
       title: draft.title,
       notes: draft.notes,
       projectId: draft.projectId || null,

@@ -30,6 +30,7 @@ export interface Task {
   title: string;
   notes: string;
   dueAt: string | null;
+  timeZone?: string | null;
   dueHasTime: boolean;
   priority: Priority;
   completed: boolean;
