@@ -55,8 +55,8 @@ Sessions are a random token in an httpOnly cookie. The server stores only its SH
 | GET | `/api/tasks/:id` | Read one task |
 | PATCH | `/api/tasks/:id` | Update fields, including `completed`, `progress`, `archived`, `checklist`, `tags`, `recurrence` |
 | DELETE | `/api/tasks/:id` | Soft delete (undo with restore) |
-| POST | `/api/tasks/:id/restore` | Undo a delete |
-| GET, POST | `/api/tasks/:id/checkpoints` | Progress log for a personal task. POST also sets the task's progress. |
+| POST | `/api/tasks/:id/restore` | Restore the task and only subtasks deleted with it. Repeating the request leaves other deletions intact. |
+| GET, POST | `/api/tasks/:id/checkpoints` | POST saves progress and its history entry in one transaction. The response includes the saved task and checkpoint. A repeating task can advance to 0% while the checkpoint records 100%. |
 | POST | `/api/tasks/reorder` | Save a manual order for the visible list |
 | GET | `/api/tasks/similar?title=` | Earlier personal tasks with the same title (case-insensitive, trimmed). Returns `summary` (`count`, `lastDoneDaysAgo`, `priority`, `deadlineGapDays`) or `null`. Read-only. Used by the new-task hint (#58). |
 | POST | `/api/import` | CSV import (1 MB, 2000 rows, UTF-8). Duplicates are skipped or updated. |
@@ -66,7 +66,12 @@ Back-entered finish: `completedAt` (ISO) on a PATCH that also sets `progress` to
 Start date: `startAt` (ISO) on create and update. Leaving it empty stores the entry time; on update, `null` resets it to `createdAt`.
 
 Progress rules: 100 completes the task. Setting progress below 100 clears `completedAt`. Reopening caps
-progress at 99. Completing a recurring task rolls it forward and resets progress to 0.
+progress at 99. A single PATCH can edit the schedule and complete the task together.
+The server checks a submitted finish against the resulting start date and recurrence.
+If the task still has a repeat rule and a due date, completion advances that date by
+one interval, shifts any reminder by the same amount, resets progress to 0 and
+unchecks all checklist items, including those sent in the PATCH. Clearing the rule
+or due date allows ordinary completion. A cleared reminder stays cleared.
 
 ## Projects, categories, tags
 
@@ -96,11 +101,8 @@ progress at 99. Completing a recurring task rolls it forward and resets progress
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/reminders/due` | Claim due reminders for the open tab (marks them sent) |
-| POST | `/api/cron/reminders` | Server cron. Needs `Authorization: Bearer <CRON_SECRET>`. Returns 503 when `CRON_SECRET` is unset or no delivery channel is configured, and then claims nothing. |
-
-Note: `/api/cron/reminders` exports only `POST`. A Vercel schedule calls `GET`, so a schedule needs a `GET`
-export before it can be used. See [DEPLOYMENT.md](DEPLOYMENT.md).
+| POST, PATCH | `/api/reminders/due` | Lease and acknowledge a batch of notifications |
+| GET, POST | `/api/cron/reminders` | Server cron. Needs `Authorization: Bearer <CRON_SECRET>`. Returns 503 when `CRON_SECRET` is unset or no delivery channel is configured, and then claims nothing. |
 
 ## Teams (v0.1)
 
@@ -124,3 +126,11 @@ export before it can be used. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 The PR that added the v0.1 routes lists the database-backed behaviour as unverified: team 409s and
 race conditions, the calendar and analytics endpoints, and the CSV import under concurrent writes.
+
+Send the browser IANA timeZone for dated task creation, edits and multipart imports. Recurring completions count toward analytics. To undo a rollover send its saved updatedAt as undoOccurrence along with the previous due date and progress.
+POST /api/reminders/due leases up to 25 due reminders. PATCH the same route with lease and ids after display. Scheduled delivery uses authenticated GET or POST /api/cron/reminders.
+POST /api/invitations/verify with an empty JSON object to email a code, then submit the code within 15 minutes. Pending invitation details and actions require a verified mailbox.
+Teams is the default signed-in workspace. GET /api/teams/{teamId}/snapshot accepts a one-based page and the previous opaque version. An unchanged snapshot returns 204 after membership checks. Only current members can load a team. Private lists remain account-scoped.
+Home accepts weekStart at local Monday midnight. Needs attention accepts a one-based page of 200 items and returns page, tasks and total.
+GET /api/tasks accepts a one-based page. Each page contains up to 1,000 tasks in database order and truncated signals another page. Reorder accepts up to 1,000 open task IDs.
+For overdue queries send overdueNow and overdueDayStart together as ISO instants. Timed tasks use the first boundary and date-only tasks use local midnight. Search remains active.

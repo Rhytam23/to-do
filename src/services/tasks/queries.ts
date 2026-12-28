@@ -1,11 +1,10 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { errors } from "@/lib/errors";
-import { sortTasks } from "@/features/tasks/query";
 import { normalizeTitle, summarizeRepeats, type RepeatSummary } from "@/features/tasks/repeat";
 import { truncateList } from "@/features/tasks/truncate";
 import type { Task, TaskQuery } from "@/types/task";
-import { taskInclude, toTask } from "./row";
+import { taskInclude, toTask, type TaskRow } from "./row";
 import { PERSONAL } from "./access";
 
 export interface ListTasksResult {
@@ -39,7 +38,13 @@ export async function listTasks(userId: string, query: TaskQuery): Promise<ListT
       { notes: { contains: query.q, mode: "insensitive" } },
     ];
   }
-  if (query.noDue) {
+  if (query.overdueNow && query.overdueDayStart) {
+    where.completedAt = null;
+    where.AND = [{ OR: [
+      { dueHasTime: true, dueAt: { lt: new Date(query.overdueNow) } },
+      { dueHasTime: false, dueAt: { lt: new Date(query.overdueDayStart) } },
+    ] }];
+  } else if (query.noDue) {
     where.dueAt = null;
   } else if (query.dueFrom || query.dueTo) {
     where.dueAt = {
@@ -48,14 +53,31 @@ export async function listTasks(userId: string, query: TaskQuery): Promise<ListT
     };
   }
 
-  const rows = await prisma.task.findMany({
-    where,
-    include: taskInclude,
-    orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-    take: 1001,
-  });
-  const { items, truncated } = truncateList(rows, 1000);
-  return { tasks: sortTasks(items.map(toTask), query.sort ?? "manual"), truncated };
+  const limit = 1000;
+  let skip = ((query.page ?? 1) - 1) * limit;
+  const manual: Prisma.TaskOrderByWithRelationInput[] = [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }];
+  const orderBy: Prisma.TaskOrderByWithRelationInput[] =
+    query.sort === "title" ? [{ title: "asc" }, ...manual] :
+    query.sort === "created" ? [{ createdAt: "desc" }, { id: "asc" }] :
+    query.sort === "due" || query.sort === "priority" ? [{ dueAt: "asc" }, ...manual] : manual;
+
+  // Priority is a string column. Read the three disjoint groups in business order.
+  const groups = query.sort === "priority" && !query.priority ? ["high", "medium", "low"] : [query.priority];
+  const rows: TaskRow[] = [];
+  for (const priority of groups) {
+    const scoped = { ...where, priority };
+    if (skip && groups.length > 1) {
+      const count = await prisma.task.count({ where: scoped });
+      if (skip >= count) { skip -= count; continue; }
+    }
+    rows.push(...await prisma.task.findMany({
+      where: scoped, include: taskInclude, orderBy, skip, take: limit + 1 - rows.length,
+    }));
+    if (rows.length > limit) break;
+    skip = 0;
+  }
+  const { items, truncated } = truncateList(rows, limit);
+  return { tasks: items.map(toTask), truncated };
 }
 
 /**
@@ -87,8 +109,8 @@ export async function findRepeatSummary(
   );
 }
 
-export async function getTask(userId: string, id: string): Promise<Task> {
-  const row = await prisma.task.findFirst({
+export async function getTask(userId: string, id: string, db: Prisma.TransactionClient = prisma): Promise<Task> {
+  const row = await db.task.findFirst({
     where: { id, userId, ...PERSONAL, deletedAt: null },
     include: taskInclude,
   });

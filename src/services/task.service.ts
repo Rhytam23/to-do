@@ -5,4 +5,3 @@ export { createTask } from "./tasks/create";
 export { updateTask } from "./tasks/update";
 export { deleteTask, restoreTask, reorderTasks } from "./tasks/organization";
 export { listNeedsAttention, getHomeSummary, type ClientTime } from "./tasks/dashboard";
-export { claimDueReminders } from "./tasks/reminders";

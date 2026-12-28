@@ -62,7 +62,7 @@ The task.service.ts entry point keeps route imports stable. Its internal modules
 ## Background work
 
 - **Reminders:** the open app checks every minute (`reminder-watcher`). A server route, `/api/cron/reminders`,
-  is ready for a delivery channel, but no channel is configured, so it currently returns 503 and sends nothing.
+  can deliver scheduled email via Resend. Browser and server workers share expiring leases.
 - **Team snapshot:** polled every 15 seconds while the tab is visible.
 
 ## Decisions
@@ -70,10 +70,17 @@ The task.service.ts entry point keeps route imports stable. Its internal modules
 - **Prisma and PostgreSQL everywhere.** SQLite cannot run on Vercel, whose filesystem is read-only.
   The schema avoids native enums, so the database stays portable across Postgres hosts.
 - **Soft delete for undo.** Deleted tasks keep `deletedAt` and can be restored. There is no trash view yet.
-- **Recurrence rolls forward.** Completing a recurring task moves its due date and keeps the same row.
-- **Sorting and filtering on the server.** Sorting lives in `features/tasks/query.ts`, which is pure and tested.
+- **Completion undo** restores the previous progress. For a dated repeat it also restores the prior
+  due date, reminder and checklist. A normal reopen still caps progress at 99.
+- **Recurrence rolls forward.** Each rollover saves a completion in TaskOccurrence before advancing the current task.
+- **Quick Add** interprets dates and times in the browser's local time. A repeat rule without a date
+  starts today. A weekday rule starts on the next matching weekday. A month and day without a year
+  use the next valid occurrence, including today. Impossible dates and invalid times stay in the title.
+- **Sorting and filtering on the server.** Database ordering runs before pagination in `services/tasks/queries.ts`.
 - **Integer positions.** Manual order is saved as a reindex of the visible list.
 - **`cacheComponents` is off.** The app is per-user and dynamic.
 - **Polling for teams.** Server-sent events do not work across serverless instances with an in-process bus.
 
 See [DATA-MODEL.md](DATA-MODEL.md) for the tables and [API.md](API.md) for the routes.
+
+Home counts all matching tasks. Do first ranks the first 500 deadlines (undated tasks last) against the latest 2,000 completions with deadlines in the past year. Only three ranked tasks load their related records. Large lists may have other candidates outside that sample.

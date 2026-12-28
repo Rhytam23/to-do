@@ -1,3 +1,4 @@
+import { midnightInZone } from "@/features/recurrence/zoned";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { errors } from "@/lib/errors";
@@ -18,6 +19,7 @@ import {
   type RowError,
   type ValidationResult,
 } from "@/features/import/rows";
+import { resolveCompletion } from "@/features/tasks/completion";
 import { createProject } from "@/services/project.service";
 
 /*
@@ -143,6 +145,7 @@ export async function runImport(
   roles: ColumnRole[],
   statusMap: Record<string, ImportStatus> | undefined,
   strategy: DuplicateStrategy,
+  timeZone = "UTC",
 ): Promise<ImportResult> {
   const { validation } = await prepare(bytes, kind, roles, statusMap);
 
@@ -155,6 +158,17 @@ export async function runImport(
   };
 
   const has = (role: ColumnRole) => indexOfRole(roles, role) !== -1;
+  function statusFields(status: ImportStatus, previous: Date | null) {
+    const { completedAt, progress } = resolveCompletion(
+      { completedAt: previous, progress: 0 }, { completed: status === "completed" }, new Date(),
+    );
+    // Preserve in-progress work when importing another open status.
+    if (!previous && !completedAt) return {};
+    return {
+      completedAt, progress,
+      ...(previous && completedAt ? {} : { completionRecordedAt: completedAt, completionBackdated: false }),
+    };
+  }
   const hasStatus = has("status");
   const hasTags = has("tags");
   const hasList = has("list");
@@ -165,7 +179,7 @@ export async function runImport(
   const keys = validation.valid.map((r) => r.importKey);
   const existingRows = keys.length
     ? await prisma.task.findMany({
-        where: { userId, importKey: { in: keys } },
+        where: { userId, teamId: null, importKey: { in: keys } },
         select: { id: true, importKey: true, deletedAt: true, completedAt: true },
       })
     : [];
@@ -214,7 +228,7 @@ export async function runImport(
   };
 
   const agg = await prisma.task.aggregate({
-    where: { userId, parentId: null, deletedAt: null },
+    where: { userId, teamId: null, parentId: null, deletedAt: null },
     _max: { position: true },
   });
   let nextPosition = (agg._max.position ?? -1) + 1;
@@ -263,7 +277,7 @@ export async function runImport(
       // Lists and tags are resolved here, in file order, so parallel writes never create one twice.
       const projectId = hasList ? await resolveProject(row.list) : undefined;
       const tags = hasTags ? await resolveTags(row.tags) : undefined;
-      const dueAt = hasDue ? toDueAt(row) : undefined;
+      const dueAt = hasDue ? (row.dueDate ? midnightInZone(row.dueDate, timeZone) : null) : undefined;
 
       if (decision === "create") {
         const position = nextPosition++;
@@ -278,9 +292,10 @@ export async function runImport(
                 notes: "",
                 projectId: projectId ?? null,
                 dueAt: dueAt ?? null,
+                timeZone,
                 dueHasTime: false,
                 priority: row.priority,
-                completedAt: row.status === "completed" ? new Date() : null,
+                ...statusFields(row.status, null),
                 position,
                 importKey: row.importKey,
                 tags: { create: tags ?? [] },
@@ -296,11 +311,12 @@ export async function runImport(
         if (hasPriority) data.priority = row.priority;
         if (hasDue) {
           data.dueAt = dueAt ?? null;
+          data.timeZone = timeZone;
           data.dueHasTime = false;
         }
         if (hasList) data.projectId = projectId ?? null;
         if (hasStatus) {
-          data.completedAt = row.status === "completed" ? (existing.completedAt ?? new Date()) : null;
+          Object.assign(data, statusFields(row.status, existing.completedAt));
         }
         if (hasTags) data.tags = { deleteMany: {}, create: tags ?? [] };
 
@@ -331,9 +347,4 @@ export async function runImport(
 
   result.errors.sort((a, b) => a.line - b.line);
   return result;
-}
-
-/** A date-only value is stored as UTC midnight with dueHasTime false. */
-function toDueAt(row: ImportRow): Date | null {
-  return row.dueDate ? new Date(`${row.dueDate}T00:00:00.000Z`) : null;
 }

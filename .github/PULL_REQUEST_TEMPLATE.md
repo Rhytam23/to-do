@@ -26,7 +26,7 @@
 
 - [ ] `npx tsc --noEmit`
 - [ ] `npm test`
-- [ ] `npx eslint src tests` (compare with the baseline: 9 errors and 1 warning)
+- [ ] `npx eslint src tests --max-warnings=0`
 - [ ] `npm run build`
 - [ ] Manual check (describe):
 

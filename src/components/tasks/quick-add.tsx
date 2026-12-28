@@ -55,6 +55,7 @@ export function QuickAdd({ projectId = null }: Props) {
     setBusy(true);
     try {
       const body = {
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         title: preview.title,
         dueAt: preview.dueAt ? preview.dueAt.toISOString() : null,
         dueHasTime: preview.dueHasTime,

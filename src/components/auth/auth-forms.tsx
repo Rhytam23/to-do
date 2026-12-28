@@ -82,7 +82,7 @@ export function LoginForm() {
     try {
       await api("/api/auth/login", { method: "POST", body: parsed.data });
       const next = params.get("next");
-      router.replace(safeNextPath(next));
+      router.replace(safeNextPath(next, "/teams"));
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.fields) setErrors(err.fields);
@@ -138,7 +138,7 @@ export function SignupForm() {
     setBusy(true);
     try {
       await api("/api/auth/signup", { method: "POST", body: parsed.data });
-      router.replace("/home");
+      router.replace("/teams");
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.fields) setErrors(err.fields);
@@ -151,7 +151,7 @@ export function SignupForm() {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Free, private, and works on any device."
+      subtitle="Start a shared workspace or join your team."
       footer={
         <>
           Already have an account? <Link href="/login" className="font-medium text-accent hover:underline dark:text-accent">Log in</Link>

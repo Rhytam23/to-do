@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildQuery, EMPTY_FILTERS } from "@/features/tasks/query";
 import { stillInView } from "@/hooks/use-tasks";
+import { undoToggle } from "@/features/tasks/undo";
+import { resolveCompletion } from "@/features/tasks/completion";
+import { taskUpdateSchema } from "@/types/schemas";
 import type { Task } from "@/types/task";
 
 const NOW = new Date(2026, 11, 6, 10, 30);
@@ -35,6 +38,31 @@ function task(overrides: Partial<Task> = {}): Task {
     ...overrides,
   };
 }
+
+describe("undo a completion toggle (#118)", () => {
+  it.each([0, 40, 99])("restores %i percent without rearming a reminder", (progress) => {
+    const patch = taskUpdateSchema.parse(undoToggle(task({ progress, reminderAt: NOW.toISOString() })));
+    expect(patch).toEqual({ progress });
+    expect(resolveCompletion({ progress: 100, completedAt: NOW }, patch, NOW)).toMatchObject({
+      progress, completedAt: null,
+    });
+  });
+
+  it("restores the original occurrence and its mixed checklist", () => {
+    const before = task({
+      progress: 40, recurrence: "weekly", dueAt: NOW.toISOString(), reminderAt: NOW.toISOString(),
+      checklist: [{ id: "a", title: "A", done: true }, { id: "b", title: "B", done: false }],
+    });
+    expect(taskUpdateSchema.parse(undoToggle(before))).toEqual({
+      progress: 40, dueAt: before.dueAt, reminderAt: before.reminderAt, checklist: before.checklist,
+    });
+  });
+
+  it("retains the original finish time when undoing a reopen", () => {
+    const before = task({ completed: true, progress: 100, completedAt: NOW.toISOString() });
+    expect(undoToggle(before)).toEqual({ progress: 100, completedAt: before.completedAt });
+  });
+});
 
 describe("buildQuery", () => {
   it("applies the tag filter from the URL-backed filter state", () => {
@@ -78,4 +106,11 @@ describe("stillInView", () => {
     expect(stillInView(t, { status: "open", categoryId: "cat_1" })).toBe(false);
     expect(stillInView(t, { status: "open", categoryId: "cat_2" })).toBe(true);
   });
+});
+
+it("passes both clock boundaries without losing the search filter", () => {
+  const q = buildQuery("all", { ...EMPTY_FILTERS, due: "overdue", q: "bills" }, NOW);
+  expect(q).toMatchObject({ q: "bills", status: "open", overdueNow: NOW.toISOString(),
+    overdueDayStart: new Date(2026, 11, 6).toISOString() });
+  expect(q.dueTo).toBeUndefined();
 });

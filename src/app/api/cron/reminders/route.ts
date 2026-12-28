@@ -34,3 +34,5 @@ export const POST = route(async (req) => {
   const report = await deliverDueReminders(channel, new Date());
   return json({ ok: true, ...report });
 });
+
+export const GET = POST;

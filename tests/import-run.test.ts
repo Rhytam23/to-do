@@ -13,7 +13,7 @@ const db = vi.hoisted(() => {
     task: {
       findMany: vi.fn(async () => []),
       aggregate: vi.fn(async () => ({ _max: { position: null } })),
-      create: vi.fn(async ({ data }: { data: { title: string } }) => {
+      create: vi.fn(async ({ data }: { data: { title: string; completedAt?: Date | null } }) => {
         if (data.title === state.failTitle) {
           state.inFlight++;
           await new Promise((resolve) => setTimeout(resolve, 1));
@@ -21,7 +21,7 @@ const db = vi.hoisted(() => {
           throw new Error("write failed");
         }
         state.created.push(data.title);
-        return slow({ id: `task-${state.created.length}`, completedAt: null });
+        return slow({ id: `task-${state.created.length}`, completedAt: data.completedAt ?? null });
       }),
       update: vi.fn(async () => ({ completedAt: null })),
     },
@@ -75,4 +75,15 @@ describe("runImport", () => {
     expect(result.failed).toBe(1);
     expect(result.errors).toEqual([{ line: 3, reasons: ["This row could not be saved."] }]);
   });
+});
+
+it("sets completion fields on insert and clears them on a subsequent reopen", async () => {
+  const bytes = new TextEncoder().encode("Title,Status\nExample,done\nExample,open");
+  await runImport("user", bytes, "csv", ["title","status"], undefined, "update");
+  expect(db.prisma.task.create).toHaveBeenCalledWith(expect.objectContaining({
+    data: expect.objectContaining({ progress: 100, completedAt: expect.any(Date) }),
+  }));
+  expect(db.prisma.task.update).toHaveBeenCalledWith(expect.objectContaining({
+    data: expect.objectContaining({ progress: 0, completedAt: null, completionRecordedAt: null }),
+  }));
 });

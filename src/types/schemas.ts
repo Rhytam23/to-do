@@ -20,7 +20,13 @@ const checklistItem = z.object({
   done: z.boolean(),
 });
 
+export const zoneSchema = z.string().min(1).max(100).refine((timeZone) => {
+  try { new Intl.DateTimeFormat("en", { timeZone }); return true; }
+  catch { return false; }
+}, "Unknown time zone.");
+
 const taskFields = {
+  timeZone: zoneSchema,
   title,
   notes: z.string().max(5000, "Notes must be 5000 characters or fewer.").nullable(),
   projectId: z.string().min(1).nullable(),
@@ -37,6 +43,7 @@ const taskFields = {
 };
 
 export const taskCreateSchema = z.object({
+  timeZone: zoneSchema.optional(),
   title,
   notes: taskFields.notes.optional(),
   projectId: taskFields.projectId.optional(),
@@ -56,6 +63,7 @@ export const taskUpdateSchema = z
   .object(taskFields)
   .partial()
   .extend({
+    undoOccurrence: isoDateTime.optional(),
     completed: z.boolean().optional(),
     /** Back-entered finish date (issue #57). Only with a completing update. */
     completedAt: isoDateTime.optional(),
@@ -70,10 +78,11 @@ export const repeatQuerySchema = z.object({
 });
 
 export const reorderSchema = z.object({
-  ids: z.array(z.string().min(1)).min(1).max(500),
+  ids: z.array(z.string().min(1)).min(1).max(1000),
 });
 
 export const taskQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000).optional(),
   status: z.enum(["open", "completed"]).optional(),
   projectId: z.string().optional(),
   q: z.string().max(200).optional(),
@@ -81,11 +90,13 @@ export const taskQuerySchema = z.object({
   tag: z.string().max(40).optional(),
   dueFrom: isoDateTime.optional(),
   dueTo: isoDateTime.optional(),
+  overdueNow: isoDateTime.optional(),
+  overdueDayStart: isoDateTime.optional(),
   noDue: z.enum(["true", "false"]).optional().transform((v) => v === "true"),
   sort: z.enum(["manual", "due", "priority", "created", "title"]).optional(),
   archived: z.enum(["true", "false"]).optional().transform((v) => v === "true"),
   categoryId: z.string().min(1).max(64).optional(),
-});
+}).refine((q) => Boolean(q.overdueNow) === Boolean(q.overdueDayStart), "Send both overdue clock values.");
 
 /**
  * Client clock for "overdue" and "today". The server never guesses the user's timezone.
@@ -93,6 +104,7 @@ export const taskQuerySchema = z.object({
  */
 export const clientTimeSchema = z.object({
   now: isoDateTime,
+  weekStart: isoDateTime.optional(),
   dayStart: isoDateTime,
   dayEnd: isoDateTime,
 });
@@ -112,7 +124,7 @@ export const signupSchema = z.object({
     .string()
     .min(8, "Password must be at least 8 characters.")
     .max(128, "Password must be 128 characters or fewer.")
-    .refine((v) => Buffer.byteLength(v, "utf8") <= 72, "Password must be 72 bytes or fewer (about 72 English letters)."),
+    .refine((v) => new TextEncoder().encode(v).length <= 72, "Password must be 72 bytes or fewer (about 72 English letters)."),
 });
 
 export const loginSchema = z.object({
@@ -130,7 +142,7 @@ export const resetPasswordSchema = z.object({
     .string()
     .min(8, "Password must be at least 8 characters.")
     .max(128, "Password must be 128 characters or fewer.")
-    .refine((v) => Buffer.byteLength(v, "utf8") <= 72, "Password must be 72 bytes or fewer (about 72 English letters)."),
+    .refine((v) => new TextEncoder().encode(v).length <= 72, "Password must be 72 bytes or fewer (about 72 English letters)."),
 });
 
 /** DELETE /api/me body. Password confirms account deletion. */
@@ -140,3 +152,8 @@ export const deleteAccountSchema = z.object({
 
 export type TaskCreateInput = z.infer<typeof taskCreateSchema>;
 export type TaskUpdateInput = z.infer<typeof taskUpdateSchema>;
+
+export const reminderAckSchema = z.object({
+  lease: z.uuid(),
+  ids: z.array(z.string().min(1).max(64)).min(1).max(25),
+});

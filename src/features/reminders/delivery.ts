@@ -3,16 +3,13 @@
  * channel reports whether a reminder actually reached the user. The cron endpoint marks a
  * reminder as sent only when `deliver` resolves to true.
  *
- * No real channel exists yet. The console mailer (src/lib/mailer.ts) is deliberately NOT a
- * channel: it prints to the console and does not reach the user.
- *
- * To add Web Push or email later: write a factory, register it in CHANNEL_FACTORIES, and set
- * REMINDER_CHANNEL to its name plus the provider's own env vars.
  */
+import { ResendMailer, selectMailer } from "@/lib/mailer";
 
 export interface DueReminder {
   taskId: string;
   userId: string;
+  recipient?: string;
   title: string;
   dueAt: string | null;
   reminderAt: string;
@@ -26,8 +23,24 @@ export interface ReminderDeliveryChannel {
 
 export type ReminderChannelFactory = (env: Record<string, string | undefined>) => ReminderDeliveryChannel | null;
 
-/** Registered providers, keyed by the REMINDER_CHANNEL value. Empty until a real provider is added. */
-export const CHANNEL_FACTORIES: ReadonlyMap<string, ReminderChannelFactory> = new Map();
+export const CHANNEL_FACTORIES: ReadonlyMap<string, ReminderChannelFactory> = new Map([
+  ["email", (env) => {
+    const provider = selectMailer(env);
+    if (!(provider instanceof ResendMailer)) return null;
+    return {
+      name: "email",
+      async deliver(reminder: DueReminder) {
+        if (!reminder.recipient) return false;
+        await provider.send({
+          to: reminder.recipient, subject: "Task reminder",
+          text: reminder.title,
+          idempotencyKey: "task-" + reminder.taskId + "-" + Date.parse(reminder.reminderAt),
+        });
+        return true;
+      },
+    };
+  }],
+]);
 
 /**
  * Picks the delivery channel named by REMINDER_CHANNEL. Returns null when the variable is unset,

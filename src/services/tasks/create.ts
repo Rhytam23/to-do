@@ -42,6 +42,7 @@ export async function createTask(userId: string, input: TaskCreateInput): Promis
         categoryId: input.categoryId ?? null,
         parentId: input.parentId ?? null,
         dueAt: input.dueAt ? new Date(input.dueAt) : null,
+        timeZone: input.timeZone,
         dueHasTime: input.dueHasTime ?? false,
         startAt: resolveStartAt(input.startAt, now),
         priority: input.priority ?? "medium",

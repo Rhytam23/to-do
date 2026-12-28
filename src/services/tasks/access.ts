@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { errors } from "@/lib/errors";
 
@@ -24,8 +25,8 @@ export async function assertOwnedCategory(userId: string, categoryId: string | n
  */
 export const PERSONAL = { teamId: null } as const;
 
-export async function findOwnedTask(userId: string, id: string, includeDeleted = false) {
-  const row = await prisma.task.findFirst({
+export async function findOwnedTask(userId: string, id: string, includeDeleted = false, db: Prisma.TransactionClient = prisma) {
+  const row = await db.task.findFirst({
     where: { id, userId, ...PERSONAL, ...(includeDeleted ? {} : { deletedAt: null }) },
   });
   if (!row) throw errors.notFound("Task");
