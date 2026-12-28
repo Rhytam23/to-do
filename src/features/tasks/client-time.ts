@@ -1,5 +1,6 @@
 import { clientTimeSchema } from "@/types/schemas";
 import type { ClientTime } from "@/services/task.service";
+import { startOfWeek } from "@/features/calendar/buckets";
 import { startOfDay } from "./views";
 
 /**
@@ -11,6 +12,7 @@ export function clientTimeQuery(now: Date = new Date()): string {
   const dayEnd = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1);
   const sp = new URLSearchParams({
     now: now.toISOString(),
+    weekStart: startOfWeek(now).toISOString(),
     dayStart: dayStart.toISOString(),
     dayEnd: dayEnd.toISOString(),
   });
@@ -20,12 +22,14 @@ export function clientTimeQuery(now: Date = new Date()): string {
 /** Parses and checks the clock from a request's query string. Throws a ZodError on bad input. */
 export function parseClientTime(params: URLSearchParams): ClientTime {
   const parsed = clientTimeSchema.parse({
+    weekStart: params.get("weekStart") ?? undefined,
     now: params.get("now") ?? "",
     dayStart: params.get("dayStart") ?? "",
     dayEnd: params.get("dayEnd") ?? "",
   });
   return {
     now: new Date(parsed.now),
+    weekStart: parsed.weekStart ? new Date(parsed.weekStart) : undefined,
     dayStart: new Date(parsed.dayStart),
     dayEnd: new Date(parsed.dayEnd),
   };

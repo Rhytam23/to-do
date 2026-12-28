@@ -78,10 +78,11 @@ export const repeatQuerySchema = z.object({
 });
 
 export const reorderSchema = z.object({
-  ids: z.array(z.string().min(1)).min(1).max(500),
+  ids: z.array(z.string().min(1)).min(1).max(1000),
 });
 
 export const taskQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000).optional(),
   status: z.enum(["open", "completed"]).optional(),
   projectId: z.string().optional(),
   q: z.string().max(200).optional(),
@@ -89,11 +90,13 @@ export const taskQuerySchema = z.object({
   tag: z.string().max(40).optional(),
   dueFrom: isoDateTime.optional(),
   dueTo: isoDateTime.optional(),
+  overdueNow: isoDateTime.optional(),
+  overdueDayStart: isoDateTime.optional(),
   noDue: z.enum(["true", "false"]).optional().transform((v) => v === "true"),
   sort: z.enum(["manual", "due", "priority", "created", "title"]).optional(),
   archived: z.enum(["true", "false"]).optional().transform((v) => v === "true"),
   categoryId: z.string().min(1).max(64).optional(),
-});
+}).refine((q) => Boolean(q.overdueNow) === Boolean(q.overdueDayStart), "Send both overdue clock values.");
 
 /**
  * Client clock for "overdue" and "today". The server never guesses the user's timezone.
@@ -101,6 +104,7 @@ export const taskQuerySchema = z.object({
  */
 export const clientTimeSchema = z.object({
   now: isoDateTime,
+  weekStart: isoDateTime.optional(),
   dayStart: isoDateTime,
   dayEnd: isoDateTime,
 });
@@ -148,3 +152,8 @@ export const deleteAccountSchema = z.object({
 
 export type TaskCreateInput = z.infer<typeof taskCreateSchema>;
 export type TaskUpdateInput = z.infer<typeof taskUpdateSchema>;
+
+export const reminderAckSchema = z.object({
+  lease: z.uuid(),
+  ids: z.array(z.string().min(1).max(64)).min(1).max(25),
+});

@@ -2,6 +2,7 @@ export interface OutgoingMail {
   to: string;
   subject: string;
   text: string;
+  idempotencyKey?: string;
 }
 
 /** Sends mail to a recipient. Implementations must never log the message body. */
@@ -25,6 +26,7 @@ export class ResendMailer implements Mailer {
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
         "Content-Type": "application/json",
+        ...(mail.idempotencyKey ? { "Idempotency-Key": mail.idempotencyKey } : {}),
       },
       body: JSON.stringify({ from: this.from, to: mail.to, subject: mail.subject, text: mail.text }),
     });

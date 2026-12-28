@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { TextArea, TextInput, Field } from "@/components/ui/field";
 import { btnDanger, btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from "@/components/ui/styles";
@@ -52,7 +52,7 @@ interface Draft {
   progress: number;
 }
 
-function draftFrom(target: EditorTarget): Draft {
+export function draftFrom(target: EditorTarget): Draft {
   const t = target.task;
   const d = target.defaults ?? {};
   return {
@@ -73,11 +73,27 @@ function draftFrom(target: EditorTarget): Draft {
   };
 }
 
+/** Apply saved progress and any rollover without discarding edits to other fields. */
+export function afterCheckpoint(draft: Draft, before: Task, saved: Task): Draft {
+  const previous = draftFrom({ task: before });
+  const next = draftFrom({ task: saved });
+  const keepSchedule = draft.date !== previous.date || draft.time !== previous.time;
+  return {
+    ...draft,
+    progress: next.progress,
+    finishedOn: next.finishedOn,
+    date: keepSchedule ? draft.date : next.date,
+    time: keepSchedule ? draft.time : next.time,
+    reminder: draft.reminder === previous.reminder ? next.reminder : draft.reminder,
+    checklist: draft.checklist === before.checklist ? next.checklist : draft.checklist,
+  };
+}
+
 /** Full task editor: every field from the brief, plus subtasks, checklist, progress and archive. */
 export function TaskEditor({ target, onClose }: Props) {
   const { projects } = useProjects();
   const toast = useToast();
-  const existing = target.task;
+  const [existing, setExisting] = useState(target.task);
   const categoryLabelId = useId();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(target));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -85,8 +101,6 @@ export function TaskEditor({ target, onClose }: Props) {
   const [subtasks, setSubtasks] = useState<Task["subtasks"]>(existing?.subtasks ?? []);
   const [newSubtask, setNewSubtask] = useState("");
   const [newChecklist, setNewChecklist] = useState("");
-
-  useEffect(() => setSubtasks(existing?.subtasks ?? []), [existing]);
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const repeatHint = useRepeatHint(draft.title, !existing && !target.defaults?.parentId);
@@ -131,13 +145,13 @@ export function TaskEditor({ target, onClose }: Props) {
     // Empty, or the stored day, means no change to the finish date.
     if (
       existing &&
-      finishDateApplies(existing, draft) &&
+      finishDateApplies(draft) &&
       draft.finishedOn &&
       draft.finishedOn !== toDateInput(existing.completedAt)
     ) {
       const result = finishInstantForDay(
         draft.finishedOn,
-        existing.startAt ? new Date(existing.startAt) : null,
+        new Date(payload.startAt ?? existing.createdAt),
         new Date(),
       );
       if ("error" in result) {
@@ -150,15 +164,14 @@ export function TaskEditor({ target, onClose }: Props) {
     setSaving(true);
     try {
       if (existing) {
-        await api(`/api/tasks/${existing.id}`, { method: "PATCH", body: payload });
-        // Progress has its own PATCH. Reaching 100 completes the task on the server.
-        // A back-entered finish date travels with that PATCH, because it needs progress 100.
-        if (draft.progress !== existing.progress || finishAt) {
-          await api(`/api/tasks/${existing.id}`, {
-            method: "PATCH",
-            body: finishAt ? { progress: draft.progress, completedAt: finishAt } : { progress: draft.progress },
-          });
-        }
+        await api(`/api/tasks/${existing.id}`, {
+          method: "PATCH",
+          body: {
+            ...payload,
+            progress: draft.progress !== existing.progress || finishAt ? draft.progress : undefined,
+            completedAt: finishAt ?? undefined,
+          },
+        });
         toast.show("Task saved");
       } else {
         await api("/api/tasks", {
@@ -342,13 +355,13 @@ export function TaskEditor({ target, onClose }: Props) {
           hint={draft.startAt ? undefined : "Empty means the time you add the task"}
         />
 
-        {existing && finishDateApplies(existing, draft) && (
+        {existing && finishDateApplies(draft) && (
           <TextInput
             label="Finished on"
             type="date"
             value={draft.finishedOn}
             onChange={(e) => set("finishedOn", e.target.value)}
-            min={existing.startAt ? toDateInput(existing.startAt) : undefined}
+            min={toDateInput(fromDateTimeInput(draft.startAt) ?? existing.createdAt)}
             max={toDateInput(new Date().toISOString())}
             error={errors.completedAt}
             hint="Enter a past date if you finished before today."
@@ -528,7 +541,16 @@ export function TaskEditor({ target, onClose }: Props) {
       {existing && (
         <div className="mt-5 space-y-5 border-t border-rule pt-5 dark:border-rule">
           <ProgressControl value={draft.progress} onChange={(progress) => set("progress", progress)} />
-          <CheckpointLog taskId={existing.id} currentProgress={existing.progress} />
+          <CheckpointLog
+            taskId={existing.id}
+            currentProgress={existing.progress}
+            disabled={saving}
+            onSaving={setSaving}
+            onSaved={(task) => {
+              setDraft((current) => afterCheckpoint(current, existing, task));
+              setExisting(task);
+            }}
+          />
         </div>
       )}
     </Sheet>
@@ -536,8 +558,8 @@ export function TaskEditor({ target, onClose }: Props) {
 }
 
 /** The finish date can be entered for a completed, non-recurring task (issue #57). */
-function finishDateApplies(task: Task, draft: Pick<Draft, "progress">): boolean {
-  return !task.recurrence && draft.progress === 100;
+function finishDateApplies(draft: Pick<Draft, "progress" | "recurrence">): boolean {
+  return !draft.recurrence && draft.progress === 100;
 }
 
 /**

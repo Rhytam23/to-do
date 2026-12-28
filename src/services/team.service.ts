@@ -1,13 +1,14 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AppError, errors } from "@/lib/errors";
+import { verifiedEmail } from "./email-verification.service";
 import { mailer } from "@/lib/mailer";
 import type { CurrentUser } from "@/lib/session";
 import { taskInclude, toTask } from "@/services/task.service";
 import { canRemoveMember, isLead, toTeamRole, type TeamRole } from "@/features/teams/roles";
 import { canAnswerInvitation, findInvitationConflict, normalizeEmail } from "@/features/teams/invitations";
 import { PHASE_STATUSES, sameIdSet, type PhaseStatus } from "@/features/teams/phases";
-import { latestVersion } from "@/features/teams/version";
+import { createHash } from "node:crypto";
 import { truncateList } from "@/features/tasks/truncate";
 import type {
   InviteInput,
@@ -244,7 +245,7 @@ export async function inviteMember(
     await mailer.send({
       to: email,
       subject: `You're invited to join ${team.name} on To-do`,
-      text: `A team Lead invited you to join "${team.name}". Sign in and open Teams to accept or decline.`,
+      text: `A team Lead invited you to join "${team.name}". Sign in and open Team invitations in the top bar. Verify your email there to accept or decline.`,
     });
   } catch (err) {
     // The invitation is saved either way; the Lead can see it as pending.
@@ -255,7 +256,8 @@ export async function inviteMember(
 }
 
 /** Pending invitations addressed to the signed-in user's email. */
-export async function listMyInvitations(user: CurrentUser): Promise<TeamInvitation[]> {
+export async function listMyInvitations(user: CurrentUser): Promise<TeamInvitation[] | null> {
+  if (!(await verifiedEmail(user))) return null;
   const rows = await prisma.teamInvitation.findMany({
     where: { email: normalizeEmail(user.email), status: "pending" },
     orderBy: { createdAt: "desc" },
@@ -285,6 +287,7 @@ export async function answerInvitation(
   invitationId: string,
   action: "accept" | "reject",
 ): Promise<{ teamId: string; status: "accepted" | "rejected" }> {
+  if (!(await verifiedEmail(user))) throw forbidden("Verify your email first.");
   const invitation = await prisma.teamInvitation.findUnique({
     where: { id: invitationId },
     select: { id: true, teamId: true, email: true, status: true },
@@ -407,10 +410,9 @@ export async function reorderPhases(userId: string, teamId: string, ids: string[
 
 /**
  * Everything the team page shows, in one call. Used by the 15-second poll.
- * Members only. The version is the latest task or membership change; phase edits have no
- * timestamp in the schema, so clients apply the whole snapshot rather than comparing versions.
+ * Roles, roster, phases and task revisions all participate in the change check.
  */
-export async function getTeamSnapshot(userId: string, teamId: string): Promise<TeamSnapshot> {
+export async function getTeamSnapshot(userId: string, teamId: string, known?: string, page = 1): Promise<TeamSnapshot | null> {
   const access = await requireMembership(userId, teamId);
   const team = await prisma.team.findUnique({
     where: { id: teamId },
@@ -427,19 +429,21 @@ export async function getTeamSnapshot(userId: string, teamId: string): Promise<T
   });
   if (!team) throw errors.notFound("Team");
 
-  const taskRows = await prisma.task.findMany({
+  const revisions = await prisma.task.findMany({
     where: { teamId, deletedAt: null },
-    include: taskInclude,
-    orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+    select: { id: true, updatedAt: true, assigneeId: true },
+    orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+    skip: (page - 1) * 1000,
     take: 1001,
   });
-  const { items: cappedTasks, truncated } = truncateList(taskRows, 1000);
-
-  const version = latestVersion(
-    [...cappedTasks.map((t) => t.updatedAt), ...team.memberships.map((m) => m.createdAt)],
-    team.createdAt,
-  );
-
+  const version = createHash("sha256").update(JSON.stringify([access, team, page, revisions])).digest("hex");
+  if (version === known) return null;
+  const { items, truncated } = truncateList(revisions, 1000);
+  const cappedTasks = await prisma.task.findMany({
+    where: { teamId, deletedAt: null, id: { in: items.map((t) => t.id) } },
+    include: taskInclude,
+    orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+  });
   return {
     version,
     viewerUserId: userId,

@@ -25,14 +25,18 @@ export function buildQuery(view: ViewKey, f: Filters, now: Date): TaskQuery {
     delete q.dueFrom;
     delete q.dueTo;
     delete q.noDue;
-    if (f.due === "overdue") q.dueTo = new Date(startOfDay(now).getTime() - 1).toISOString();
+    if (f.due === "overdue") {
+      q.status = "open";
+      q.overdueNow = now.toISOString();
+      q.overdueDayStart = startOfDay(now).toISOString();
+    }
     if (f.due === "today") {
       q.dueFrom = startOfDay(now).toISOString();
       q.dueTo = endOfDay(now).toISOString();
     }
     if (f.due === "next7") {
       q.dueFrom = startOfDay(now).toISOString();
-      q.dueTo = endOfDay(new Date(now.getTime() + 7 * 86_400_000)).toISOString();
+      q.dueTo = endOfDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7)).toISOString();
     }
     if (f.due === "none") q.noDue = true;
   }

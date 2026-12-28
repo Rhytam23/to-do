@@ -89,3 +89,5 @@ These were seen in this repository:
 ## Notes for agents
 
 Read [STARTUP.md](../STARTUP.md) first. Run the commands above and report their real output. Do not claim a command passed unless you ran it.
+
+Theme and sidebar preferences subscribe to browser storage with useSyncExternalStore. The editor is keyed by task ID, so switching tasks resets the draft and subtasks together.

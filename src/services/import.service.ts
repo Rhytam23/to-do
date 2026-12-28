@@ -19,6 +19,7 @@ import {
   type RowError,
   type ValidationResult,
 } from "@/features/import/rows";
+import { resolveCompletion } from "@/features/tasks/completion";
 import { createProject } from "@/services/project.service";
 
 /*
@@ -157,6 +158,17 @@ export async function runImport(
   };
 
   const has = (role: ColumnRole) => indexOfRole(roles, role) !== -1;
+  function statusFields(status: ImportStatus, previous: Date | null) {
+    const { completedAt, progress } = resolveCompletion(
+      { completedAt: previous, progress: 0 }, { completed: status === "completed" }, new Date(),
+    );
+    // Preserve in-progress work when importing another open status.
+    if (!previous && !completedAt) return {};
+    return {
+      completedAt, progress,
+      ...(previous && completedAt ? {} : { completionRecordedAt: completedAt, completionBackdated: false }),
+    };
+  }
   const hasStatus = has("status");
   const hasTags = has("tags");
   const hasList = has("list");
@@ -167,7 +179,7 @@ export async function runImport(
   const keys = validation.valid.map((r) => r.importKey);
   const existingRows = keys.length
     ? await prisma.task.findMany({
-        where: { userId, importKey: { in: keys } },
+        where: { userId, teamId: null, importKey: { in: keys } },
         select: { id: true, importKey: true, deletedAt: true, completedAt: true },
       })
     : [];
@@ -216,7 +228,7 @@ export async function runImport(
   };
 
   const agg = await prisma.task.aggregate({
-    where: { userId, parentId: null, deletedAt: null },
+    where: { userId, teamId: null, parentId: null, deletedAt: null },
     _max: { position: true },
   });
   let nextPosition = (agg._max.position ?? -1) + 1;
@@ -283,7 +295,7 @@ export async function runImport(
                 timeZone,
                 dueHasTime: false,
                 priority: row.priority,
-                completedAt: row.status === "completed" ? new Date() : null,
+                ...statusFields(row.status, null),
                 position,
                 importKey: row.importKey,
                 tags: { create: tags ?? [] },
@@ -304,7 +316,7 @@ export async function runImport(
         }
         if (hasList) data.projectId = projectId ?? null;
         if (hasStatus) {
-          data.completedAt = row.status === "completed" ? (existing.completedAt ?? new Date()) : null;
+          Object.assign(data, statusFields(row.status, existing.completedAt));
         }
         if (hasTags) data.tags = { deleteMany: {}, create: tags ?? [] };
 

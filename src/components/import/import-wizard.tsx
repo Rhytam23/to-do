@@ -1,5 +1,7 @@
 "use client";
 
+import { emitTasksChanged } from "@/hooks/use-projects";
+
 import { useState } from "react";
 import { ApiError } from "@/lib/http";
 import { ROLES, ROLE_LABELS, type ColumnRole } from "@/features/import/roles";
@@ -126,6 +128,7 @@ export function ImportWizard() {
         statusMap: JSON.stringify(statusMap),
         duplicates,
       });
+      emitTasksChanged();
       setResult(data);
     });
   }

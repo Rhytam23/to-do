@@ -59,8 +59,9 @@ export interface Task {
 export type TaskStatus = "open" | "completed";
 export type TaskSort = "manual" | "due" | "priority" | "created" | "title";
 
-/** Query for GET /api/tasks. Filtering happens in the service, sorting in features/tasks/query.ts. */
+/** Query for GET /api/tasks. Filtering happens in the service, sorting before pagination. */
 export interface TaskQuery {
+  page?: number;
   status?: TaskStatus;
   /** A project id, or "none" for the Inbox. */
   projectId?: string;
@@ -71,6 +72,9 @@ export interface TaskQuery {
   dueFrom?: string;
   /** Only tasks due on or before this instant (overdue tasks are included). */
   dueTo?: string;
+  /** Overdue filtering uses the browser's current instant and local midnight together. */
+  overdueNow?: string;
+  overdueDayStart?: string;
   /** Only tasks with no due date. */
   noDue?: boolean;
   sort?: TaskSort;
