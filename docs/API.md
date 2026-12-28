@@ -101,11 +101,8 @@ or due date allows ordinary completion. A cleared reminder stays cleared.
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/reminders/due` | Claim due reminders for the open tab (marks them sent) |
-| POST | `/api/cron/reminders` | Server cron. Needs `Authorization: Bearer <CRON_SECRET>`. Returns 503 when `CRON_SECRET` is unset or no delivery channel is configured, and then claims nothing. |
-
-Note: `/api/cron/reminders` exports only `POST`. A Vercel schedule calls `GET`, so a schedule needs a `GET`
-export before it can be used. See [DEPLOYMENT.md](DEPLOYMENT.md).
+| POST, PATCH | `/api/reminders/due` | Lease and acknowledge a batch of notifications |
+| GET, POST | `/api/cron/reminders` | Server cron. Needs `Authorization: Bearer <CRON_SECRET>`. Returns 503 when `CRON_SECRET` is unset or no delivery channel is configured, and then claims nothing. |
 
 ## Teams (v0.1)
 

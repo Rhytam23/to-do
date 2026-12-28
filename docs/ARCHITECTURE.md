@@ -27,6 +27,21 @@ tests/              Vitest unit tests for task logic and feature rules
 Dependency direction: `app -> components/hooks -> lib/http`, and `app/api -> services -> lib/prisma`.
 `types/` and `features/` never import React or Prisma, so they can be tested without a database.
 
+## Shared workspaces and task services
+
+Team membership determines access to shared work. Team tasks have a creator, a team and an assignee. Lead-only changes and assignee progress updates go through team-task.service.ts. Account-scoped queries explicitly select teamId null.
+
+The task.service.ts entry point keeps route imports stable. Its internal modules live under src/services/tasks.
+
+| Module | Responsibility |
+|---|---|
+| access | Ownership checks, tag normalization and positions |
+| row | Prisma selection and conversion to a browser-safe task |
+| queries | Scoped reads, filters, pagination and repeat suggestions |
+| create and update | Task write transactions and completion rules |
+| organization | Delete, restore and manual ordering |
+| dashboard | Home, ranking and overdue queries |
+
 ## Request flow
 
 1. A component calls a hook (for example `useTasks`), which updates local state immediately.
@@ -47,7 +62,7 @@ Dependency direction: `app -> components/hooks -> lib/http`, and `app/api -> ser
 ## Background work
 
 - **Reminders:** the open app checks every minute (`reminder-watcher`). A server route, `/api/cron/reminders`,
-  is ready for a delivery channel, but no channel is configured, so it currently returns 503 and sends nothing.
+  can deliver scheduled email via Resend. Browser and server workers share expiring leases.
 - **Team snapshot:** polled every 15 seconds while the tab is visible.
 
 ## Decisions
@@ -57,11 +72,11 @@ Dependency direction: `app -> components/hooks -> lib/http`, and `app/api -> ser
 - **Soft delete for undo.** Deleted tasks keep `deletedAt` and can be restored. There is no trash view yet.
 - **Completion undo** restores the previous progress. For a dated repeat it also restores the prior
   due date, reminder and checklist. A normal reopen still caps progress at 99.
-- **Recurrence rolls forward.** Completing a recurring task moves its due date and keeps the same row.
+- **Recurrence rolls forward.** Each rollover saves a completion in TaskOccurrence before advancing the current task.
 - **Quick Add** interprets dates and times in the browser's local time. A repeat rule without a date
   starts today. A weekday rule starts on the next matching weekday. A month and day without a year
   use the next valid occurrence, including today. Impossible dates and invalid times stay in the title.
-- **Sorting and filtering on the server.** Sorting lives in `features/tasks/query.ts`, which is pure and tested.
+- **Sorting and filtering on the server.** Database ordering runs before pagination in `services/tasks/queries.ts`.
 - **Integer positions.** Manual order is saved as a reindex of the visible list.
 - **`cacheComponents` is off.** The app is per-user and dynamic.
 - **Polling for teams.** Server-sent events do not work across serverless instances with an in-process bus.

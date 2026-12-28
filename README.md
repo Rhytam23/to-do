@@ -12,8 +12,8 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Prisma and PostgreSQL
 - **Recurring tasks** roll forward to the next occurrence and reset their checklist.
 - **Search, filter and sort** by title, notes, priority, tag, due date and list. `/` searches.
 - **Undo** for deletes and completions.
-- **Reminders** appear while the app is open (see Known limits).
-- **Teams (v0.1):** rosters with Lead and Member roles, invitations by email, team tasks with one assignee, and a roadmap of phases.
+- **Reminders** appear in the app or through scheduled email when configured.
+- **Teams** is the default workspace. Verify your email in the invitation panel, join teams, assign tasks and follow roadmap phases.
 - **Calendar and analytics:** a planning calendar with task links, and weekly and monthly completion targets.
 - **CSV and Excel import** with column mapping and duplicate handling.
 - **Accounts:** email and password, or Google sign-in when configured. Password resets use single-use links delivered through Resend.
@@ -94,7 +94,7 @@ Read [STARTUP.md](STARTUP.md) for the rules and [CONTRIBUTING.md](CONTRIBUTING.m
 
 ## Known limits
 
-- **Reminders** fire only while a tab is open. The server reminder route is ready but has no delivery channel yet.
+- **Scheduled reminders** require a scheduler, CRON_SECRET and REMINDER_CHANNEL=email with Resend configured.
 - Configure a verified sender for invitation and reset mail. Authentication routes enforce rate limits.
 - **Drag-and-drop** is covered by type checks and unit tests for the ordering rules, but not yet by a browser test.
 - **Preview deployments** cannot complete Google sign-in unless their URL is added to the Google OAuth client.
