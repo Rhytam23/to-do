@@ -1,19 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
+import { usePreference } from "./use-preference";
 
 export type ThemeChoice = "light" | "dark" | "system";
 
 const STORAGE_KEY = "todo-theme";
-
-function readStored(): ThemeChoice {
-  try {
-    const v = window.localStorage.getItem(STORAGE_KEY);
-    return v === "light" || v === "dark" ? v : "system";
-  } catch {
-    return "system";
-  }
-}
 
 function apply(choice: ThemeChoice) {
   const dark = choice === "dark" || (choice === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -22,29 +14,17 @@ function apply(choice: ThemeChoice) {
 
 /** Light / dark / system. The class is also set by an inline script before paint (see layout.tsx). */
 export function useTheme() {
-  const [theme, setTheme] = useState<ThemeChoice>("system");
-
+  const [choice, setChoice] = usePreference(STORAGE_KEY, "system");
+  const theme: ThemeChoice = choice === "dark" || choice === "light" ? choice : "system";
   useEffect(() => {
-    const initial = readStored();
-    setTheme(initial);
-    apply(initial);
+    apply(theme);
+    if (theme !== "system") return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => {
-      if (readStored() === "system") apply("system");
-    };
+    const onChange = () => apply("system");
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
-  }, []);
-
-  const choose = useCallback((next: ThemeChoice) => {
-    setTheme(next);
-    apply(next);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      /* storage can be blocked; the choice still applies for this page */
-    }
-  }, []);
+  }, [theme]);
+  const choose = useCallback((next: ThemeChoice) => setChoice(next), [setChoice]);
 
   const cycle = useCallback(() => {
     choose(theme === "system" ? "dark" : theme === "dark" ? "light" : "system");

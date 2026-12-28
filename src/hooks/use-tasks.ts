@@ -40,7 +40,7 @@ export function useTasks(query: TaskQuery) {
         setTruncated(res.truncated ?? false);
         setError(null);
       } catch (err) {
-        if ((err as Error).name === "AbortError") return;
+        if (id !== requestCounter.current || (err as Error).name === "AbortError") return;
         setError((err as Error).message);
       }
     },
@@ -49,17 +49,18 @@ export function useTasks(query: TaskQuery) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void load(controller.signal);
+    const initial = window.setTimeout(() => void load(controller.signal), 0);
     const onChange = () => void load();
     window.addEventListener("tasks:changed", onChange);
     return () => {
+      window.clearTimeout(initial);
       controller.abort();
       window.removeEventListener("tasks:changed", onChange);
     };
   }, [key, load]);
 
   const queryRef = useRef(query);
-  queryRef.current = query;
+  useEffect(() => { queryRef.current = query; }, [query]);
 
   const replaceLocal = useCallback((task: Task) => {
     setTasks((list) => {
@@ -148,6 +149,8 @@ function toParams(q: TaskQuery): Record<string, string | boolean | undefined> {
     tag: q.tag,
     dueFrom: q.dueFrom,
     dueTo: q.dueTo,
+    overdueNow: q.overdueNow,
+    overdueDayStart: q.overdueDayStart,
     noDue: q.noDue ? "true" : undefined,
     sort: q.sort,
     archived: q.archived ? "true" : undefined,

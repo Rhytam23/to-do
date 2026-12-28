@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { TextArea, TextInput, Field } from "@/components/ui/field";
 import { btnDanger, btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from "@/components/ui/styles";
@@ -102,8 +102,6 @@ export function TaskEditor({ target, onClose }: Props) {
   const [newSubtask, setNewSubtask] = useState("");
   const [newChecklist, setNewChecklist] = useState("");
 
-  useEffect(() => setSubtasks(existing?.subtasks ?? []), [existing]);
-
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const repeatHint = useRepeatHint(draft.title, !existing && !target.defaults?.parentId);
   const suggestion = suggestionFor(draft, new Date());
@@ -146,13 +144,13 @@ export function TaskEditor({ target, onClose }: Props) {
     // Empty, or the stored day, means no change to the finish date.
     if (
       existing &&
-      finishDateApplies(existing, draft) &&
+      finishDateApplies(draft) &&
       draft.finishedOn &&
       draft.finishedOn !== toDateInput(existing.completedAt)
     ) {
       const result = finishInstantForDay(
         draft.finishedOn,
-        existing.startAt ? new Date(existing.startAt) : null,
+        new Date(payload.startAt ?? existing.createdAt),
         new Date(),
       );
       if ("error" in result) {
@@ -165,15 +163,14 @@ export function TaskEditor({ target, onClose }: Props) {
     setSaving(true);
     try {
       if (existing) {
-        await api(`/api/tasks/${existing.id}`, { method: "PATCH", body: payload });
-        // Progress has its own PATCH. Reaching 100 completes the task on the server.
-        // A back-entered finish date travels with that PATCH, because it needs progress 100.
-        if (draft.progress !== existing.progress || finishAt) {
-          await api(`/api/tasks/${existing.id}`, {
-            method: "PATCH",
-            body: finishAt ? { progress: draft.progress, completedAt: finishAt } : { progress: draft.progress },
-          });
-        }
+        await api(`/api/tasks/${existing.id}`, {
+          method: "PATCH",
+          body: {
+            ...payload,
+            progress: draft.progress !== existing.progress || finishAt ? draft.progress : undefined,
+            completedAt: finishAt ?? undefined,
+          },
+        });
         toast.show("Task saved");
       } else {
         await api("/api/tasks", {
@@ -357,13 +354,13 @@ export function TaskEditor({ target, onClose }: Props) {
           hint={draft.startAt ? undefined : "Empty means the time you add the task"}
         />
 
-        {existing && finishDateApplies(existing, draft) && (
+        {existing && finishDateApplies(draft) && (
           <TextInput
             label="Finished on"
             type="date"
             value={draft.finishedOn}
             onChange={(e) => set("finishedOn", e.target.value)}
-            min={existing.startAt ? toDateInput(existing.startAt) : undefined}
+            min={toDateInput(fromDateTimeInput(draft.startAt) ?? existing.createdAt)}
             max={toDateInput(new Date().toISOString())}
             error={errors.completedAt}
             hint="Enter a past date if you finished before today."
@@ -560,8 +557,8 @@ export function TaskEditor({ target, onClose }: Props) {
 }
 
 /** The finish date can be entered for a completed, non-recurring task (issue #57). */
-function finishDateApplies(task: Task, draft: Pick<Draft, "progress">): boolean {
-  return !task.recurrence && draft.progress === 100;
+function finishDateApplies(draft: Pick<Draft, "progress" | "recurrence">): boolean {
+  return !draft.recurrence && draft.progress === 100;
 }
 
 /**

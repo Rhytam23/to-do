@@ -98,3 +98,5 @@ task checkpoints (as author), calendar events, team memberships, and invitations
 (`invitedBy`). Invitations addressed to the user keep the row with `invitedUserId` set null
 (`onDelete: SetNull`). Tasks assigned to the user in other teams keep the row with `assigneeId`
 set null (`onDelete: SetNull`). No schema migration was required; this relies on existing cascades.
+
+Migration 20261228090000_consistent_progress repairs completed rows below 100% and reopens inconsistent 100% rows with no finish time at 0%. Reimporting an open row preserves unfinished work.

@@ -55,7 +55,7 @@ Sessions are a random token in an httpOnly cookie. The server stores only its SH
 | GET | `/api/tasks/:id` | Read one task |
 | PATCH | `/api/tasks/:id` | Update fields, including `completed`, `progress`, `archived`, `checklist`, `tags`, `recurrence` |
 | DELETE | `/api/tasks/:id` | Soft delete (undo with restore) |
-| POST | `/api/tasks/:id/restore` | Undo a delete |
+| POST | `/api/tasks/:id/restore` | Restore the task and only subtasks deleted with it. Repeating the request leaves other deletions intact. |
 | GET, POST | `/api/tasks/:id/checkpoints` | POST saves progress and its history entry in one transaction. The response includes the saved task and checkpoint. A repeating task can advance to 0% while the checkpoint records 100%. |
 | POST | `/api/tasks/reorder` | Save a manual order for the visible list |
 | GET | `/api/tasks/similar?title=` | Earlier personal tasks with the same title (case-insensitive, trimmed). Returns `summary` (`count`, `lastDoneDaysAgo`, `priority`, `deadlineGapDays`) or `null`. Read-only. Used by the new-task hint (#58). |
@@ -66,7 +66,12 @@ Back-entered finish: `completedAt` (ISO) on a PATCH that also sets `progress` to
 Start date: `startAt` (ISO) on create and update. Leaving it empty stores the entry time; on update, `null` resets it to `createdAt`.
 
 Progress rules: 100 completes the task. Setting progress below 100 clears `completedAt`. Reopening caps
-progress at 99. Completing a recurring task rolls it forward and resets progress to 0.
+progress at 99. A single PATCH can edit the schedule and complete the task together.
+The server checks a submitted finish against the resulting start date and recurrence.
+If the task still has a repeat rule and a due date, completion advances that date by
+one interval, shifts any reminder by the same amount, resets progress to 0 and
+unchecks all checklist items, including those sent in the PATCH. Clearing the rule
+or due date allows ordinary completion. A cleared reminder stays cleared.
 
 ## Projects, categories, tags
 
@@ -124,3 +129,5 @@ export before it can be used. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 The PR that added the v0.1 routes lists the database-backed behaviour as unverified: team 409s and
 race conditions, the calendar and analytics endpoints, and the CSV import under concurrent writes.
+
+For overdue queries send overdueNow and overdueDayStart together as ISO instants. Timed tasks use the first boundary and date-only tasks use local midnight. Search remains active.
