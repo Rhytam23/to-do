@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { TextArea, TextInput, Field } from "@/components/ui/field";
 import { btnDanger, btnGhost, btnPrimary, btnSecondary, inputClass, labelClass } from "@/components/ui/styles";
@@ -85,8 +85,6 @@ export function TaskEditor({ target, onClose }: Props) {
   const [subtasks, setSubtasks] = useState<Task["subtasks"]>(existing?.subtasks ?? []);
   const [newSubtask, setNewSubtask] = useState("");
   const [newChecklist, setNewChecklist] = useState("");
-
-  useEffect(() => setSubtasks(existing?.subtasks ?? []), [existing]);
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const repeatHint = useRepeatHint(draft.title, !existing && !target.defaults?.parentId);

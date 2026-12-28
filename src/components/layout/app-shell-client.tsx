@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { usePreference } from "@/hooks/use-preference";
 import { ProjectsProvider, emitTasksChanged, useProjects } from "@/hooks/use-projects";
 import { api } from "@/lib/http";
 import { useToast } from "@/components/ui/toast";
@@ -49,7 +50,8 @@ export function AppShellClient({ user, children }: { user: ShellUser; children: 
 }
 
 function Shell({ user, children }: { user: ShellUser; children: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [choice, setChoice] = usePreference(COLLAPSED_KEY, "0");
+  const collapsed = choice === "1";
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The hamburger is visible on mobile, so focus can return to it when the dialog closes.
@@ -57,26 +59,14 @@ function Shell({ user, children }: { user: ShellUser; children: ReactNode }) {
   const pathname = usePathname();
   const prefs = useUserPrefs();
 
-  useEffect(() => {
-    try {
-      setCollapsed(window.localStorage.getItem(COLLAPSED_KEY) === "1");
-    } catch {
-      /* storage blocked: default to expanded */
-    }
-  }, []);
-
-  useEffect(() => setDrawerOpen(false), [pathname]);
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
+    setDrawerOpen(false);
+  }
 
   function toggleCollapsed() {
-    setCollapsed((c) => {
-      const next = !c;
-      try {
-        window.localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0");
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
+    setChoice(collapsed ? "0" : "1");
   }
 
   function openSettingsFromDrawer() {
