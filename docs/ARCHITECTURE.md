@@ -27,6 +27,21 @@ tests/              Vitest unit tests for task logic and feature rules
 Dependency direction: `app -> components/hooks -> lib/http`, and `app/api -> services -> lib/prisma`.
 `types/` and `features/` never import React or Prisma, so they can be tested without a database.
 
+## Shared workspaces and task services
+
+Team membership determines access to shared work. Team tasks have a creator, a team and an assignee. Lead-only changes and assignee progress updates go through team-task.service.ts. Account-scoped queries explicitly select teamId null.
+
+The task.service.ts entry point keeps route imports stable. Its internal modules live under src/services/tasks.
+
+| Module | Responsibility |
+|---|---|
+| access | Ownership checks, tag normalization and positions |
+| row | Prisma selection and conversion to a browser-safe task |
+| queries | Scoped reads, filters, pagination and repeat suggestions |
+| create and update | Task write transactions and completion rules |
+| organization | Delete, restore and manual ordering |
+| dashboard | Home, ranking and overdue queries |
+
 ## Request flow
 
 1. A component calls a hook (for example `useTasks`), which updates local state immediately.
