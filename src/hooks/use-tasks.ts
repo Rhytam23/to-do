@@ -148,6 +148,8 @@ function toParams(q: TaskQuery): Record<string, string | boolean | undefined> {
     tag: q.tag,
     dueFrom: q.dueFrom,
     dueTo: q.dueTo,
+    overdueNow: q.overdueNow,
+    overdueDayStart: q.overdueDayStart,
     noDue: q.noDue ? "true" : undefined,
     sort: q.sort,
     archived: q.archived ? "true" : undefined,

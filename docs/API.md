@@ -124,3 +124,5 @@ export before it can be used. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 The PR that added the v0.1 routes lists the database-backed behaviour as unverified: team 409s and
 race conditions, the calendar and analytics endpoints, and the CSV import under concurrent writes.
+
+For overdue queries send overdueNow and overdueDayStart together as ISO instants. Timed tasks use the first boundary and date-only tasks use local midnight. Search remains active.
