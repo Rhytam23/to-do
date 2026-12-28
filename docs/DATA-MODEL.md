@@ -98,3 +98,5 @@ task checkpoints (as author), calendar events, team memberships, and invitations
 (`invitedBy`). Invitations addressed to the user keep the row with `invitedUserId` set null
 (`onDelete: SetNull`). Tasks assigned to the user in other teams keep the row with `assigneeId`
 set null (`onDelete: SetNull`). No schema migration was required; this relies on existing cascades.
+
+Migration 20261228110000_reminder_leases adds an expiring three-minute lease and due index. Only the matching lease may mark its batch delivered.

@@ -124,3 +124,5 @@ export before it can be used. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 The PR that added the v0.1 routes lists the database-backed behaviour as unverified: team 409s and
 race conditions, the calendar and analytics endpoints, and the CSV import under concurrent writes.
+
+POST /api/reminders/due leases up to 25 due reminders. PATCH the same route with lease and ids after display. Scheduled delivery uses authenticated GET or POST /api/cron/reminders.

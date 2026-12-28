@@ -1,79 +1,53 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import type { DueReminder, ReminderDeliveryChannel } from "@/features/reminders/delivery";
+import type { ReminderDeliveryChannel } from "@/features/reminders/delivery";
 
-/*
- * Server-side reminders for the cron endpoint. Unlike claimDueReminders (open tab, which
- * claims first), this reads without claiming and marks a reminder sent only after delivery.
- * Team tasks are excluded: they belong to the teams service.
- */
+const active = { deletedAt: null, archivedAt: null, completedAt: null, teamId: null, reminderSentAt: null };
 
-/** Due, unsent reminders across all users. Read only: nothing is changed here. */
-export async function findDueReminders(now: Date, limit = 50): Promise<DueReminder[]> {
-  const rows = await prisma.task.findMany({
-    where: {
-      deletedAt: null,
-      archivedAt: null,
-      completedAt: null,
-      teamId: null,
-      reminderAt: { lte: now },
-      reminderSentAt: null,
-    },
-    select: { id: true, userId: true, title: true, dueAt: true, reminderAt: true },
-    orderBy: { reminderAt: "asc" },
-    take: limit,
+/** One bounded, conditional lease for a browser or scheduled delivery batch. */
+export async function claimDueReminders(userId: string | undefined, now = new Date(), limit = 25) {
+  const lease = randomUUID();
+  const where = {
+    ...active, userId, reminderAt: { lte: now },
+    OR: [{ reminderLeaseUntil: null }, { reminderLeaseUntil: { lte: now } }],
+  };
+  const candidates = await prisma.task.findMany({
+    where, orderBy: [{ reminderAt: "asc" }, { id: "asc" }], take: limit, select: { id: true },
   });
-  return rows.map((r) => ({
-    taskId: r.id,
-    userId: r.userId,
-    title: r.title,
-    dueAt: r.dueAt?.toISOString() ?? null,
-    reminderAt: (r.reminderAt ?? now).toISOString(),
-  }));
-}
-
-/** Marks one reminder as sent. Only touches it if it is still unsent, so a concurrent claim is not overwritten. */
-export async function markReminderSent(taskId: string, sentAt: Date): Promise<boolean> {
-  const result = await prisma.task.updateMany({
-    where: { id: taskId, reminderSentAt: null },
-    data: { reminderSentAt: sentAt },
+  if (!candidates.length) return { lease, tasks: [] };
+  const tasks = await prisma.task.updateManyAndReturn({
+    where: { ...where, id: { in: candidates.map(({ id }) => id) } },
+    data: { reminderLease: lease, reminderLeaseUntil: new Date(now.getTime() + 180_000) },
+    select: { id: true, title: true, reminderAt: true, dueAt: true, userId: true },
   });
-  return result.count > 0;
+  return { lease, tasks };
 }
 
-export interface DeliveryReport {
-  channel: string;
-  due: number;
-  delivered: number;
-  failed: number;
+export async function acknowledgeReminders(userId: string | undefined, lease: string, ids: string[], now = new Date()) {
+  return prisma.task.updateMany({
+    where: { ...active, userId, reminderLease: lease, id: { in: ids } },
+    data: { reminderSentAt: now, reminderLease: null, reminderLeaseUntil: null },
+  });
 }
 
-/**
- * Hands each due reminder to the channel. A reminder is marked sent only when the channel
- * reports success. A failed or thrown delivery leaves it unsent, so the next run retries it.
- */
-export async function deliverDueReminders(
-  channel: ReminderDeliveryChannel,
-  now: Date,
-  limit = 50,
-): Promise<DeliveryReport> {
-  const due = await findDueReminders(now, limit);
-  let delivered = 0;
-  let failed = 0;
-
-  for (const reminder of due) {
-    let ok = false;
+export async function deliverDueReminders(channel: ReminderDeliveryChannel, now: Date, limit = 50) {
+  const { lease, tasks } = await claimDueReminders(undefined, now, limit);
+  const recipients = channel.name === "email" && tasks.length
+    ? await prisma.user.findMany({ where: { id: { in: tasks.map((t) => t.userId) } }, select: { id: true, email: true } })
+    : [];
+  const emails = new Map(recipients.map((r) => [r.id, r.email]));
+  const accepted: string[] = [];
+  for (const t of tasks) {
     try {
-      ok = (await channel.deliver(reminder)) === true;
-    } catch (err) {
-      console.error("[reminders] delivery failed", { taskId: reminder.taskId, channel: channel.name }, err);
+      const ok = await channel.deliver({
+        taskId: t.id, userId: t.userId, recipient: emails.get(t.userId), title: t.title,
+        dueAt: t.dueAt?.toISOString() ?? null, reminderAt: t.reminderAt!.toISOString(),
+      });
+      if (ok === true) accepted.push(t.id);
+    } catch {
+      console.error("[reminders] provider failed", t.id);
     }
-    if (!ok) {
-      failed += 1;
-      continue;
-    }
-    await markReminderSent(reminder.taskId, now);
-    delivered += 1;
   }
-
-  return { channel: channel.name, due: due.length, delivered, failed };
+  const delivered = accepted.length ? (await acknowledgeReminders(undefined, lease, accepted, now)).count : 0;
+  return { channel: channel.name, due: tasks.length, delivered, failed: tasks.length - delivered };
 }
