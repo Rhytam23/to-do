@@ -453,7 +453,7 @@ export async function listNeedsAttention(userId: string, time: ClientTime, take 
 
 /**
  * Open tasks due today (local day) and later, plus tasks completed in the last 7 days.
- * Also ranks every open task into the Do first order (issue #67).
+ * Also ranks a bounded set of open tasks into the Do first order (issue #67).
  */
 export async function getHomeSummary(userId: string, time: ClientTime) {
   const owned = { ...LIVE, userId };
@@ -480,7 +480,7 @@ export async function getHomeSummary(userId: string, time: ClientTime) {
   };
   const attention = listNeedsAttention(userId, time, 3);
 
-  const [todayTotal, todayRows, upcomingTotal, upcomingRows, completedTotal, completedRows, needs, openRows, historyRows] =
+  const [todayTotal, todayRows, upcomingTotal, upcomingRows, completedTotal, completedRows, needs, openTotal, openRows, historyRows] =
     await Promise.all([
       prisma.task.count({ where: todayWhere }),
       prisma.task.findMany({ where: todayWhere, include: taskInclude, orderBy: [{ dueAt: "asc" }, { position: "asc" }], take: 5 }),
@@ -489,22 +489,28 @@ export async function getHomeSummary(userId: string, time: ClientTime) {
       prisma.task.count({ where: completedWhere }),
       prisma.task.findMany({ where: completedWhere, include: taskInclude, orderBy: { completedAt: "desc" }, take: 3 }),
       attention,
-      prisma.task.findMany({ where: owned, include: taskInclude }),
+      prisma.task.count({ where: owned }),
+      prisma.task.findMany({
+        where: owned,
+        select: { id: true, title: true, dueAt: true, dueHasTime: true, priority: true, completedAt: true },
+        orderBy: [{ dueAt: "asc" }, { position: "asc" }, { id: "asc" }],
+        take: 500,
+      }),
       prisma.task.findMany({
         where: historyWhere,
+        orderBy: [{ completedAt: "desc" }, { id: "asc" }], take: 2000,
         select: { title: true, dueAt: true, dueHasTime: true, completedAt: true },
       }),
     ]);
 
-  const openTasks = openRows.map(toTask);
   const history = lateHistoryByType(historyRows);
   const ranked = rankDoFirst(
-    openTasks.map((task) => ({
+    openRows.map((task) => ({
       id: task.id,
       title: task.title,
       dueAt: task.dueAt ? new Date(task.dueAt) : null,
       dueHasTime: task.dueHasTime,
-      priority: task.priority,
+      priority: task.priority as Task["priority"],
       completedAt: task.completedAt ? new Date(task.completedAt) : null,
       lateness: latenessForTitle(task.title, history),
     })),
@@ -512,7 +518,9 @@ export async function getHomeSummary(userId: string, time: ClientTime) {
     time.dayStart,
   );
 
-  const byId = new Map(openTasks.map((task) => [task.id, task]));
+  const ids = ranked.slice(0, 3).map(({ task }) => task.id);
+  const top = await prisma.task.findMany({ where: { ...owned, id: { in: ids } }, include: taskInclude });
+  const byId = new Map(top.map((task) => [task.id, toTask(task)]));
   const doFirstTasks: Task[] = [];
   const reasons: Record<string, string> = {};
   for (const item of ranked.slice(0, 3)) {
@@ -523,7 +531,7 @@ export async function getHomeSummary(userId: string, time: ClientTime) {
   }
 
   return {
-    doFirst: { total: openTasks.length, tasks: doFirstTasks, reasons },
+    doFirst: { total: openTotal, tasks: doFirstTasks, reasons },
     today: { total: todayTotal, tasks: todayRows.map(toTask) },
     needsAttention: { total: needs.total, tasks: needs.tasks.slice(0, 3) },
     upcoming: { total: upcomingTotal, tasks: upcomingRows.map(toTask) },

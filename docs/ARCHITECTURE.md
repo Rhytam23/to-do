@@ -62,3 +62,5 @@ Dependency direction: `app -> components/hooks -> lib/http`, and `app/api -> ser
 - **Polling for teams.** Server-sent events do not work across serverless instances with an in-process bus.
 
 See [DATA-MODEL.md](DATA-MODEL.md) for the tables and [API.md](API.md) for the routes.
+
+Home counts all matching tasks. Do first ranks the first 500 deadlines (undated tasks last) against the latest 2,000 completions with deadlines in the past year. Only three ranked tasks load their related records. Large lists may have other candidates outside that sample.
