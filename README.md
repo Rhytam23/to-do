@@ -1,6 +1,6 @@
 # To-Do
 
-A daybook for your tasks. Type what you need to do the way you would say it, and see what is due.
+Coordinate team assignments and roadmaps across accounts. Each team has its own roster, shared tasks and Leads. Private lists remain scoped to their owners.
 Built with Next.js (App Router), TypeScript, Tailwind CSS, Prisma and PostgreSQL.
 
 ## What it does
@@ -15,8 +15,8 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Prisma and PostgreSQL
 - **Reminders** appear while the app is open (see Known limits).
 - **Teams (v0.1):** rosters with Lead and Member roles, invitations by email, team tasks with one assignee, and a roadmap of phases.
 - **Calendar and analytics:** a planning calendar with task links, and weekly and monthly completion targets.
-- **CSV import** with column mapping and duplicate handling.
-- **Accounts:** email and password, or Google sign-in when configured. Password reset links are single-use, but they are not yet delivered by email (see Known limits).
+- **CSV and Excel import** with column mapping and duplicate handling.
+- **Accounts:** email and password, or Google sign-in when configured. Password resets use single-use links delivered through Resend.
 
 The design system is described in [docs/DESIGN.md](docs/DESIGN.md).
 
@@ -46,7 +46,7 @@ npm start          # run the production build
 npm run db:studio  # browse the database
 ```
 
-In development, password-reset links are printed to the server console (`[mailer]` lines), because no email provider is configured.
+Configure RESEND_API_KEY and MAIL_FROM for email. Development logs omit the message body and reset links.
 
 ## Documentation
 
@@ -95,10 +95,8 @@ Read [STARTUP.md](STARTUP.md) for the rules and [CONTRIBUTING.md](CONTRIBUTING.m
 ## Known limits
 
 - **Reminders** fire only while a tab is open. The server reminder route is ready but has no delivery channel yet.
-- **Invitation and password-reset emails** are not delivered. The mailer only logs to the console, so reset links appear in server logs (issue [#30](https://github.com/Rhytam23/to-do/issues/30)).
-- **No rate limiting** on login, signup or password reset yet (issue [#25](https://github.com/Rhytam23/to-do/issues/25)).
+- Configure a verified sender for invitation and reset mail. Authentication routes enforce rate limits.
 - **Drag-and-drop** is covered by type checks and unit tests for the ordering rules, but not yet by a browser test.
-- **Team features and the newest analytics, calendar and import code** were merged without a database-backed test run. See [CHANGELOG.md](CHANGELOG.md).
 - **Preview deployments** cannot complete Google sign-in unless their URL is added to the Google OAuth client.
 
 ## Deploying

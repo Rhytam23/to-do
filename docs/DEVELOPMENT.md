@@ -28,7 +28,7 @@ Copy `.env.example` to `.env` (git-ignored) and fill in the values. Names as the
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Google sign-in is hidden when these are empty. |
 | `CRON_SECRET` | Protects `/api/cron/reminders`. Empty keeps the route disabled (503). |
 
-`prisma/schema.prisma` also reads `DIRECT_URL` for migrations. It is **not** listed in `.env.example` today, so add it yourself when you use a pooled database such as Supabase. Adding it to `.env.example` is a documentation gap to fix.
+Set DIRECT_URL for Prisma migrations. Use the same local URL for both variables with a direct PostgreSQL connection. Set a direct host for migrations when the runtime uses a pooler.
 
 Never commit `.env`, and never paste real values into an issue, PR or log.
 
