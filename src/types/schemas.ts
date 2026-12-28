@@ -70,10 +70,11 @@ export const repeatQuerySchema = z.object({
 });
 
 export const reorderSchema = z.object({
-  ids: z.array(z.string().min(1)).min(1).max(500),
+  ids: z.array(z.string().min(1)).min(1).max(1000),
 });
 
 export const taskQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000).optional(),
   status: z.enum(["open", "completed"]).optional(),
   projectId: z.string().optional(),
   q: z.string().max(200).optional(),

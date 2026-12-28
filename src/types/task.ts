@@ -58,8 +58,9 @@ export interface Task {
 export type TaskStatus = "open" | "completed";
 export type TaskSort = "manual" | "due" | "priority" | "created" | "title";
 
-/** Query for GET /api/tasks. Filtering happens in the service, sorting in features/tasks/query.ts. */
+/** Query for GET /api/tasks. Filtering happens in the service, sorting before pagination. */
 export interface TaskQuery {
+  page?: number;
   status?: TaskStatus;
   /** A project id, or "none" for the Inbox. */
   projectId?: string;

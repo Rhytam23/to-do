@@ -142,6 +142,7 @@ export function useTasks(query: TaskQuery) {
 /** Maps a TaskQuery to the API's query-string parameters. */
 function toParams(q: TaskQuery): Record<string, string | boolean | undefined> {
   return {
+    page: q.page?.toString(),
     status: q.status,
     projectId: q.projectId,
     q: q.q,
