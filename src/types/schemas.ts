@@ -124,7 +124,7 @@ export const signupSchema = z.object({
     .string()
     .min(8, "Password must be at least 8 characters.")
     .max(128, "Password must be 128 characters or fewer.")
-    .refine((v) => Buffer.byteLength(v, "utf8") <= 72, "Password must be 72 bytes or fewer (about 72 English letters)."),
+    .refine((v) => new TextEncoder().encode(v).length <= 72, "Password must be 72 bytes or fewer (about 72 English letters)."),
 });
 
 export const loginSchema = z.object({
@@ -142,7 +142,7 @@ export const resetPasswordSchema = z.object({
     .string()
     .min(8, "Password must be at least 8 characters.")
     .max(128, "Password must be 128 characters or fewer.")
-    .refine((v) => Buffer.byteLength(v, "utf8") <= 72, "Password must be 72 bytes or fewer (about 72 English letters)."),
+    .refine((v) => new TextEncoder().encode(v).length <= 72, "Password must be 72 bytes or fewer (about 72 English letters)."),
 });
 
 /** DELETE /api/me body. Password confirms account deletion. */
