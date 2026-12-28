@@ -22,14 +22,17 @@ export function TeamsView() {
 
   useEffect(() => {
     let active = true;
-    api<{ teams: TeamSummary[] }>("/api/teams")
+    const load = () => api<{ teams: TeamSummary[] }>("/api/teams")
       .then((res) => {
-        if (active) setTeams(res.teams);
+        if (active) { setTeams(res.teams); setLoadError(null); }
       })
       .catch((err: Error) => {
         if (active) setLoadError(err.message);
       });
+    void load();
+    window.addEventListener("teams:changed", load);
     return () => {
+      window.removeEventListener("teams:changed", load);
       active = false;
     };
   }, []);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ApiError } from "@/lib/http";
+import { api, ApiError } from "@/lib/http";
 import { useTeamInvitations } from "@/hooks/use-team-invitations";
 import { btnPrimary, btnSecondary } from "@/components/ui/styles";
 import type { TeamInvitation } from "@/types/team";
@@ -11,7 +11,7 @@ import type { TeamInvitation } from "@/types/team";
  * UI, so the shell can mount it with no props. Accept and Reject are checked on the server.
  */
 export function InvitationBell() {
-  const { invitations, loading, error, answer } = useTeamInvitations();
+  const { invitations, verificationRequired, reload, loading, error, answer } = useTeamInvitations();
   const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -19,6 +19,18 @@ export function InvitationBell() {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const count = invitations.length;
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  async function verify(value?: string) {
+    setBusyId("verification");
+    setActionError(null);
+    try {
+      await api("/api/invitations/verify", { body: { code: value } });
+      if (value) { setCode(""); await reload(); }
+      else setSent(true);
+    } catch (err) { setActionError((err as Error).message); }
+    finally { setBusyId(null); }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -62,7 +74,7 @@ export function InvitationBell() {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { if (!open) void reload(); setOpen((v) => !v); }}
         className="relative inline-flex h-9 w-9 items-center justify-center rounded-md text-muted transition-colors hover:bg-paper-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -97,7 +109,19 @@ export function InvitationBell() {
               {actionError}
             </p>
           )}
-          {!loading && !error && count === 0 && <p className="text-sm text-muted">No pending invitations.</p>}
+          {verificationRequired && (
+            <div className="space-y-3 text-sm">
+              <p>Verify your email to view team invitations.</p>
+              <button type="button" className={btnSecondary} disabled={!!busyId} onClick={() => verify()}>
+                {sent ? "Resend code" : "Email me a code"}
+              </button>
+              <input aria-label="Email verification code" placeholder="16-character code" autoComplete="one-time-code"
+                className="w-full border border-rule bg-surface p-2" value={code} onChange={(e) => setCode(e.target.value)} />
+              <button type="button" className={btnPrimary} disabled={!!busyId || code.trim().length !== 16}
+                onClick={() => verify(code.trim())}>Verify email</button>
+            </div>
+          )}
+          {!verificationRequired && !loading && !error && count === 0 && <p className="text-sm text-muted">No pending invitations.</p>}
           <ul className="space-y-3">
             {invitations.map((inv) => {
               const busy = busyId === inv.id;

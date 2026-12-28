@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AppError, errors } from "@/lib/errors";
+import { verifiedEmail } from "./email-verification.service";
 import { mailer } from "@/lib/mailer";
 import type { CurrentUser } from "@/lib/session";
 import { taskInclude, toTask } from "@/services/task.service";
@@ -244,7 +245,7 @@ export async function inviteMember(
     await mailer.send({
       to: email,
       subject: `You're invited to join ${team.name} on To-do`,
-      text: `A team Lead invited you to join "${team.name}". Sign in and open Teams to accept or decline.`,
+      text: `A team Lead invited you to join "${team.name}". Sign in and open Team invitations in the top bar. Verify your email there to accept or decline.`,
     });
   } catch (err) {
     // The invitation is saved either way; the Lead can see it as pending.
@@ -255,7 +256,8 @@ export async function inviteMember(
 }
 
 /** Pending invitations addressed to the signed-in user's email. */
-export async function listMyInvitations(user: CurrentUser): Promise<TeamInvitation[]> {
+export async function listMyInvitations(user: CurrentUser): Promise<TeamInvitation[] | null> {
+  if (!(await verifiedEmail(user))) return null;
   const rows = await prisma.teamInvitation.findMany({
     where: { email: normalizeEmail(user.email), status: "pending" },
     orderBy: { createdAt: "desc" },
@@ -285,6 +287,7 @@ export async function answerInvitation(
   invitationId: string,
   action: "accept" | "reject",
 ): Promise<{ teamId: string; status: "accepted" | "rejected" }> {
+  if (!(await verifiedEmail(user))) throw forbidden("Verify your email first.");
   const invitation = await prisma.teamInvitation.findUnique({
     where: { id: invitationId },
     select: { id: true, teamId: true, email: true, status: true },

@@ -124,3 +124,5 @@ export before it can be used. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 The PR that added the v0.1 routes lists the database-backed behaviour as unverified: team 409s and
 race conditions, the calendar and analytics endpoints, and the CSV import under concurrent writes.
+
+POST /api/invitations/verify with an empty JSON object to email a code, then submit the code within 15 minutes. Pending invitation details and actions require a verified mailbox.

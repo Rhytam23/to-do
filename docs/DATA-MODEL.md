@@ -98,3 +98,5 @@ task checkpoints (as author), calendar events, team memberships, and invitations
 (`invitedBy`). Invitations addressed to the user keep the row with `invitedUserId` set null
 (`onDelete: SetNull`). Tasks assigned to the user in other teams keep the row with `assigneeId`
 set null (`onDelete: SetNull`). No schema migration was required; this relies on existing cascades.
+
+Migration 20261228100000_invitation_verification adds nullable email verification time and a short-lived challenge digest and expiry. Existing accounts confirm their mailbox when opening invitations. Configure Resend before rollout.
