@@ -132,7 +132,13 @@ export async function listTasks(userId: string, query: TaskQuery): Promise<ListT
       { notes: { contains: query.q, mode: "insensitive" } },
     ];
   }
-  if (query.noDue) {
+  if (query.overdueNow && query.overdueDayStart) {
+    where.completedAt = null;
+    where.AND = [{ OR: [
+      { dueHasTime: true, dueAt: { lt: new Date(query.overdueNow) } },
+      { dueHasTime: false, dueAt: { lt: new Date(query.overdueDayStart) } },
+    ] }];
+  } else if (query.noDue) {
     where.dueAt = null;
   } else if (query.dueFrom || query.dueTo) {
     where.dueAt = {

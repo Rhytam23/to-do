@@ -107,3 +107,10 @@ describe("stillInView", () => {
     expect(stillInView(t, { status: "open", categoryId: "cat_2" })).toBe(true);
   });
 });
+
+it("passes both clock boundaries without losing the search filter", () => {
+  const q = buildQuery("all", { ...EMPTY_FILTERS, due: "overdue", q: "bills" }, NOW);
+  expect(q).toMatchObject({ q: "bills", status: "open", overdueNow: NOW.toISOString(),
+    overdueDayStart: new Date(2026, 11, 6).toISOString() });
+  expect(q.dueTo).toBeUndefined();
+});

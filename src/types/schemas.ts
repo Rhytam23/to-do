@@ -81,11 +81,13 @@ export const taskQuerySchema = z.object({
   tag: z.string().max(40).optional(),
   dueFrom: isoDateTime.optional(),
   dueTo: isoDateTime.optional(),
+  overdueNow: isoDateTime.optional(),
+  overdueDayStart: isoDateTime.optional(),
   noDue: z.enum(["true", "false"]).optional().transform((v) => v === "true"),
   sort: z.enum(["manual", "due", "priority", "created", "title"]).optional(),
   archived: z.enum(["true", "false"]).optional().transform((v) => v === "true"),
   categoryId: z.string().min(1).max(64).optional(),
-});
+}).refine((q) => Boolean(q.overdueNow) === Boolean(q.overdueDayStart), "Send both overdue clock values.");
 
 /**
  * Client clock for "overdue" and "today". The server never guesses the user's timezone.

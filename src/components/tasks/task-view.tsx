@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TaskListSkeleton } from "@/components/ui/skeleton";
 import { btnPrimary, inputClass } from "@/components/ui/styles";
+import { useClock } from "@/hooks/use-clock";
 import { VIEW_TITLES } from "@/features/tasks/views";
 import { undoToggle } from "@/features/tasks/undo";
 import { buildQuery, EMPTY_FILTERS, type Filters } from "@/features/tasks/query";
@@ -82,7 +83,7 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
   }
 
   const debouncedQ = useDebounced(filters.q, 250);
-  const [now] = useState(() => new Date());
+  const now = useClock();
   const query = useMemo(
     () => buildQuery(view, { ...filters, q: debouncedQ }, now),
     [view, filters, debouncedQ, now],
