@@ -71,3 +71,7 @@ export type TeamTaskCreateInput = z.infer<typeof teamTaskCreateSchema>;
 export type TeamTaskUpdateInput = z.infer<typeof teamTaskUpdateSchema>;
 export type PhaseCreateInput = z.infer<typeof phaseCreateSchema>;
 export type PhaseUpdateInput = z.infer<typeof phaseUpdateSchema>;
+
+export const verificationSchema = z.object({
+  code: z.string().trim().toLowerCase().regex(/^[a-f0-9]{16}$/, "Enter the 16-character code.").optional(),
+}).strict();
