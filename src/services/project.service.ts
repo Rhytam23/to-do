@@ -11,7 +11,7 @@ export async function listProjects(userId: string): Promise<Project[]> {
     where: { userId },
     orderBy: [{ position: "asc" }, { createdAt: "asc" }],
     include: {
-      _count: { select: { tasks: { where: { completedAt: null, deletedAt: null, parentId: null } } } },
+      _count: { select: { tasks: { where: { completedAt: null, deletedAt: null, parentId: null, archivedAt: null, teamId: null } } } },
     },
   });
   return rows.map((p) => ({
@@ -67,7 +67,7 @@ export async function deleteProject(userId: string, id: string): Promise<void> {
 export async function listTagCounts(userId: string): Promise<{ name: string; count: number }[]> {
   const tags = await prisma.tag.findMany({
     where: { userId },
-    include: { _count: { select: { tasks: { where: { task: { completedAt: null, deletedAt: null } } } } } },
+    include: { _count: { select: { tasks: { where: { task: { completedAt: null, deletedAt: null, parentId: null, archivedAt: null, teamId: null } } } } } },
     orderBy: { name: "asc" },
   });
   return tags.map((t) => ({ name: t.name, count: t._count.tasks })).filter((t) => t.count > 0);

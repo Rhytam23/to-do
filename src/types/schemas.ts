@@ -93,6 +93,7 @@ export const taskQuerySchema = z.object({
  */
 export const clientTimeSchema = z.object({
   now: isoDateTime,
+  weekStart: isoDateTime.optional(),
   dayStart: isoDateTime,
   dayEnd: isoDateTime,
 });
