@@ -100,3 +100,5 @@ task checkpoints (as author), calendar events, team memberships, and invitations
 set null (`onDelete: SetNull`). No schema migration was required; this relies on existing cascades.
 
 Migration 20261228110000_reminder_leases adds an expiring three-minute lease and due index. Only the matching lease may mark its batch delivered.
+Migration 20261228100000_invitation_verification adds nullable email verification time and a short-lived challenge digest and expiry. Existing accounts confirm their mailbox when opening invitations. Configure Resend before rollout.
+Migration 20261228090000_consistent_progress repairs completed rows below 100% and reopens inconsistent 100% rows with no finish time at 0%. Reimporting an open row preserves unfinished work.

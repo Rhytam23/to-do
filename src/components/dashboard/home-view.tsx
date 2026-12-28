@@ -1,11 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/http";
-import { clientTimeQuery } from "@/features/tasks/client-time";
+import { useDashboard } from "@/hooks/use-dashboard";
 import type { HomeSummary } from "@/types/dashboard";
-import type { Task } from "@/types/task";
 import { DashboardTaskSection } from "./dashboard-task-section";
 import { EditorProvider } from "@/components/tasks/editor-context";
 
@@ -37,36 +34,7 @@ function SummaryStat({
 
 /** Signed-in landing page: a summary row, then Today, Needs attention, Upcoming and Recently completed. */
 export function HomeView() {
-  const [summary, setSummary] = useState<HomeSummary | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    return api<HomeSummary>(`/api/dashboard/home${clientTimeQuery()}`)
-      .then((data) => {
-        setSummary(data);
-        setError(null);
-      })
-      .catch((err: Error) => setError(err.message));
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    api<HomeSummary>(`/api/dashboard/home${clientTimeQuery()}`)
-      .then((data) => {
-        if (active) setSummary(data);
-      })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  async function toggle(task: Task) {
-    await api(`/api/tasks/${task.id}`, { method: "PATCH", body: { completed: !task.completed } });
-    void load();
-  }
+  const { data: summary, error, toggle } = useDashboard<HomeSummary>("/api/dashboard/home");
 
   return (
     <EditorProvider>

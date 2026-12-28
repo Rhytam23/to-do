@@ -22,14 +22,17 @@ export function TeamsView() {
 
   useEffect(() => {
     let active = true;
-    api<{ teams: TeamSummary[] }>("/api/teams")
+    const load = () => api<{ teams: TeamSummary[] }>("/api/teams")
       .then((res) => {
-        if (active) setTeams(res.teams);
+        if (active) { setTeams(res.teams); setLoadError(null); }
       })
       .catch((err: Error) => {
         if (active) setLoadError(err.message);
       });
+    void load();
+    window.addEventListener("teams:changed", load);
     return () => {
+      window.removeEventListener("teams:changed", load);
       active = false;
     };
   }, []);
@@ -59,7 +62,7 @@ export function TeamsView() {
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8">
       <h1 className="mb-2 font-display text-3xl text-ink">Teams</h1>
-      <p className="mb-8 text-sm text-muted">Plan shared work with people you collaborate with.</p>
+      <p className="mb-8 text-sm text-muted">Open a shared workspace to assign tasks and plan milestones. Team members see the same roadmap and task list.</p>
 
       <section aria-labelledby="my-teams" className="mb-10">
         <h2 id="my-teams" className="mb-3 text-base font-semibold text-ink">
