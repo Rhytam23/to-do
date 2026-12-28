@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { TaskListSkeleton } from "@/components/ui/skeleton";
 import { btnPrimary, inputClass } from "@/components/ui/styles";
 import { VIEW_TITLES } from "@/features/tasks/views";
+import { undoToggle } from "@/features/tasks/undo";
 import { buildQuery, EMPTY_FILTERS, type Filters } from "@/features/tasks/query";
 import { groupTodayTasks, groupUpcomingTasks } from "@/features/tasks/group";
 import { QuickAdd } from "./quick-add";
@@ -130,11 +131,11 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
         message: completing ? "Task completed" : "Task reopened",
         actionLabel: "Undo",
         onAction: async () => {
-          await update(snapshot.id, {
-            completed: snapshot.completed,
-            dueAt: snapshot.dueAt,
-            reminderAt: snapshot.reminderAt,
-          });
+          try {
+            await update(snapshot.id, undoToggle(snapshot));
+          } catch (err) {
+            toast.show((err as Error).message);
+          }
         },
       });
     } catch (err) {
