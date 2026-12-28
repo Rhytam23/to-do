@@ -1,3 +1,4 @@
+import { advanceSchedule } from "./zoned";
 import type { Recurrence } from "@/types/task";
 
 /**
@@ -5,7 +6,8 @@ import type { Recurrence } from "@/types/task";
  * Monthly/yearly clamp to the last valid day (Jan 31 -> Feb 28/29) instead of overflowing.
  * Pure: no I/O and no hidden clock, so it is easy to test.
  */
-export function nextOccurrence(from: Date, rule: Recurrence): Date {
+export function nextOccurrence(from: Date, rule: Recurrence, zone?: string | null): Date {
+  if (zone) return advanceSchedule(from, rule, zone);
   const next = new Date(from.getTime());
   switch (rule) {
     case "daily":

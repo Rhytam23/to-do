@@ -124,3 +124,5 @@ export before it can be used. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 The PR that added the v0.1 routes lists the database-backed behaviour as unverified: team 409s and
 race conditions, the calendar and analytics endpoints, and the CSV import under concurrent writes.
+
+Send the browser IANA timeZone for dated task creation, edits and multipart imports. Recurring completions count toward analytics. To undo a rollover send its saved updatedAt as undoOccurrence along with the previous due date and progress.

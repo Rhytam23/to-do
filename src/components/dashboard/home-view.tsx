@@ -80,7 +80,7 @@ export function HomeView() {
               <SummaryStat label="Today" value={summary.today.total} href="/today" tone="accent" />
               <SummaryStat label="Needs attention" value={summary.needsAttention.total} href="/needs-attention" tone="danger" />
               <SummaryStat label="Upcoming" value={summary.upcoming.total} href="/upcoming" />
-              <SummaryStat label="Done this week" value={summary.recentlyCompleted.total} href="/completed" />
+              <SummaryStat label="Done this week" value={summary.weeklyTotal} href="/analytics" />
             </dl>
             <DashboardTaskSection
               title="Do first"

@@ -20,7 +20,13 @@ const checklistItem = z.object({
   done: z.boolean(),
 });
 
+export const zoneSchema = z.string().min(1).max(100).refine((timeZone) => {
+  try { new Intl.DateTimeFormat("en", { timeZone }); return true; }
+  catch { return false; }
+}, "Unknown time zone.");
+
 const taskFields = {
+  timeZone: zoneSchema,
   title,
   notes: z.string().max(5000, "Notes must be 5000 characters or fewer.").nullable(),
   projectId: z.string().min(1).nullable(),
@@ -37,6 +43,7 @@ const taskFields = {
 };
 
 export const taskCreateSchema = z.object({
+  timeZone: zoneSchema.optional(),
   title,
   notes: taskFields.notes.optional(),
   projectId: taskFields.projectId.optional(),
@@ -56,6 +63,7 @@ export const taskUpdateSchema = z
   .object(taskFields)
   .partial()
   .extend({
+    undoOccurrence: isoDateTime.optional(),
     completed: z.boolean().optional(),
     /** Back-entered finish date (issue #57). Only with a completing update. */
     completedAt: isoDateTime.optional(),

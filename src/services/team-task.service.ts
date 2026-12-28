@@ -75,6 +75,7 @@ export async function createTeamTask(userId: string, teamId: string, input: Team
       title: input.title,
       notes: input.notes ?? "",
       dueAt: input.dueAt ? new Date(input.dueAt) : null,
+      timeZone: input.timeZone,
       dueHasTime: input.dueHasTime ?? false,
       priority: input.priority ?? "medium",
       position: (agg._max.position ?? -1) + 1,

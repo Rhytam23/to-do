@@ -22,9 +22,9 @@ export function fromDateInputValue(value: string): string | null {
 }
 
 /** Short human date for display, e.g. "12 Jan 2027". Empty for null. */
-export function formatDay(iso: string | null): string {
+export function formatDay(iso: string | null, timeZone?: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return d.toLocaleDateString(undefined, { timeZone: timeZone ?? undefined, day: "numeric", month: "short", year: "numeric" });
 }

@@ -98,3 +98,5 @@ task checkpoints (as author), calendar events, team memberships, and invitations
 (`invitedBy`). Invitations addressed to the user keep the row with `invitedUserId` set null
 (`onDelete: SetNull`). Tasks assigned to the user in other teams keep the row with `assigneeId`
 set null (`onDelete: SetNull`). No schema migration was required; this relies on existing cascades.
+
+Migration 20261228120000_schedule_history adds Task.timeZone and TaskOccurrence keyed by task and scheduled instant. New dated repeats use calendar arithmetic in the saved zone. Undo removes that occurrence atomically. Existing rows have unknown zones until edited. Historical completions that have already been overwritten cannot be reconstructed.

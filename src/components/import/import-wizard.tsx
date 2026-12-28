@@ -52,6 +52,7 @@ export function ImportWizard() {
     const form = new FormData();
     form.append("file", f);
     form.append("action", action);
+    form.append("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
     for (const [key, value] of Object.entries(extra)) form.append(key, value);
     const res = await fetch("/api/import", { method: "POST", body: form, credentials: "same-origin" });
     const data = (await res.json().catch(() => null)) as (T & { error?: { message: string; code: ApiError["code"] } }) | null;

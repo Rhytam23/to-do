@@ -3,7 +3,7 @@
  * No database or React here, so every rule can be unit-tested.
  */
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { dayDeadline } from "../recurrence/zoned";
 
 export function clampProgress(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -58,10 +58,11 @@ export function resolveCompletion(
 }
 
 /** Deadline of a task. Timed tasks: their time. Date-only tasks (stored at 00:00 local): the end of that day. */
-export function deadlineFor(dueAt: Date, dueHasTime: boolean): Date {
+export function deadlineFor(dueAt: Date, dueHasTime: boolean, zone?: string | null): Date {
   if (dueHasTime) return dueAt;
   // Date-only tasks are stored at 00:00 local time, so their deadline is the end of that day.
-  return new Date(dueAt.getTime() + DAY_MS - 1);
+  if (zone) return dayDeadline(dueAt, zone);
+  return new Date(dueAt.getFullYear(), dueAt.getMonth(), dueAt.getDate() + 1, 0, 0, 0, -1);
 }
 
 /** "on_time" or "late" for a completed task with a due date. Null otherwise. Derived, never stored. */
@@ -69,9 +70,10 @@ export function completionLabel(
   completedAt: Date | null,
   dueAt: Date | null,
   dueHasTime: boolean,
+  zone?: string | null,
 ): "on_time" | "late" | null {
   if (!completedAt || !dueAt) return null;
-  return completedAt.getTime() <= deadlineFor(dueAt, dueHasTime).getTime() ? "on_time" : "late";
+  return completedAt.getTime() <= deadlineFor(dueAt, dueHasTime, zone).getTime() ? "on_time" : "late";
 }
 
 /**

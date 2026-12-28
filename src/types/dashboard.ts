@@ -16,5 +16,6 @@ export interface HomeSummary {
   today: DashboardSection;
   needsAttention: DashboardSection;
   upcoming: DashboardSection;
+  weeklyTotal: number;
   recentlyCompleted: DashboardSection;
 }

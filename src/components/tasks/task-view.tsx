@@ -121,7 +121,7 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
     const completing = !task.completed;
     const snapshot = task;
     try {
-      await update(
+      const saved = await update(
         task.id,
         { completed: completing },
         { completed: completing, completedAt: completing ? new Date().toISOString() : null },
@@ -131,6 +131,7 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
         actionLabel: "Undo",
         onAction: async () => {
           await update(snapshot.id, {
+            undoOccurrence: snapshot.recurrence && snapshot.dueAt ? saved.updatedAt : undefined,
             completed: snapshot.completed,
             dueAt: snapshot.dueAt,
             reminderAt: snapshot.reminderAt,

@@ -155,6 +155,8 @@ export async function exportUserData(userId: string): Promise<ExportedData> {
         progress: true,
         archivedAt: true,
         deletedAt: true,
+        timeZone: true,
+        occurrences: { select: { dueAt: true, completedAt: true } },
         recurrence: true,
         reminderAt: true,
         reminderSentAt: true,

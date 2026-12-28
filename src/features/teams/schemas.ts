@@ -1,3 +1,4 @@
+import { zoneSchema } from "@/types/schemas";
 import { z } from "zod";
 import { PRIORITIES } from "@/types/task";
 import { PHASE_STATUSES } from "./phases";
@@ -23,6 +24,7 @@ const assigneeId = z.string().min(1, "Choose who this task is for.");
 
 /** Team tasks take only these fields. Projects, categories, tags and recurrence stay personal. */
 export const teamTaskCreateSchema = z.object({
+  timeZone: zoneSchema.optional(),
   title: taskTitle,
   notes: taskNotes.optional(),
   dueAt: isoDateTime.nullable().optional(),

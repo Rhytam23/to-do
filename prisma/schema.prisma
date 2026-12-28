@@ -91,6 +91,7 @@ model Task {
   title          String
   notes          String    @default("")
   dueAt          DateTime?
+  timeZone       String?
   dueHasTime     Boolean   @default(false)
   priority       String    @default("medium") // low | medium | high
   completedAt    DateTime?
@@ -122,6 +123,7 @@ model Task {
   checklist  ChecklistItem[]
   checkpoints TaskCheckpoint[]
   events     CalendarEvent[]
+  occurrences TaskOccurrence[]
 
   @@unique([userId, importKey])
   @@index([userId, deletedAt, completedAt])
@@ -256,4 +258,14 @@ model ChecklistItem {
   task     Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@index([taskId])
+}
+
+model TaskOccurrence {
+  taskId String
+  dueAt DateTime
+  completedAt DateTime
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, dueAt])
+  @@index([completedAt])
 }

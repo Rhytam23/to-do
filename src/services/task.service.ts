@@ -41,11 +41,12 @@ export function toTask(row: TaskRow): Task {
     notes: row.notes,
     dueAt: row.dueAt?.toISOString() ?? null,
     dueHasTime: row.dueHasTime,
+    timeZone: row.timeZone,
     startAt: row.startAt?.toISOString() ?? null,
     priority: row.priority as Task["priority"],
     completed: row.completedAt !== null,
     completedAt: row.completedAt?.toISOString() ?? null,
-    completionLabel: completionLabel(row.completedAt, row.dueAt, row.dueHasTime),
+    completionLabel: completionLabel(row.completedAt, row.dueAt, row.dueHasTime, row.timeZone),
     progress: row.progress,
     archived: row.archivedAt !== null,
     category: row.category ? { id: row.category.id, name: row.category.name, color: row.category.color } : null,
@@ -225,6 +226,7 @@ export async function createTask(userId: string, input: TaskCreateInput): Promis
         categoryId: input.categoryId ?? null,
         parentId: input.parentId ?? null,
         dueAt: input.dueAt ? new Date(input.dueAt) : null,
+        timeZone: input.timeZone,
         dueHasTime: input.dueHasTime ?? false,
         startAt: resolveStartAt(input.startAt, now),
         priority: input.priority ?? "medium",
@@ -255,6 +257,7 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
   if (input.projectId !== undefined) data.projectId = input.projectId;
   if (input.categoryId !== undefined) data.categoryId = input.categoryId;
   if (input.dueAt !== undefined) data.dueAt = input.dueAt ? new Date(input.dueAt) : null;
+  if (input.timeZone) data.timeZone = input.timeZone;
   if (input.dueHasTime !== undefined) data.dueHasTime = input.dueHasTime;
   if (input.startAt !== undefined) data.startAt = resolveStartAt(input.startAt, existing.createdAt);
   if (input.priority !== undefined) data.priority = input.priority;
@@ -292,7 +295,8 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
   let rolledForward = false;
   if (state.completes && existing.recurrence && existing.dueAt) {
     const rule = existing.recurrence as Parameters<typeof nextOccurrence>[1];
-    const next = nextOccurrence(existing.dueAt, rule);
+    const next = nextOccurrence(existing.dueAt, rule, input.timeZone ?? existing.timeZone);
+    data.occurrences = { create: { dueAt: existing.dueAt, completedAt: now } };
     const delta = next.getTime() - existing.dueAt.getTime();
     data.dueAt = next;
     data.completedAt = null;
@@ -319,8 +323,11 @@ export async function updateTask(userId: string, id: string, input: TaskUpdateIn
   }
 
   await prisma.$transaction(async (tx) => {
+    if (input.undoOccurrence && input.dueAt && existing.recurrence) {
+      data.occurrences = { deleteMany: { dueAt: new Date(input.dueAt) } };
+    }
     if (Object.keys(data).length > 0) {
-      await tx.task.update({ where: { id }, data });
+      await tx.task.update({ where: { id, userId, updatedAt: input.undoOccurrence ? new Date(input.undoOccurrence) : existing.updatedAt }, data });
     }
 
     if (rolledForward) {
@@ -492,10 +499,13 @@ export async function getHomeSummary(userId: string, time: ClientTime) {
       prisma.task.findMany({ where: owned, include: taskInclude }),
       prisma.task.findMany({
         where: historyWhere,
-        select: { title: true, dueAt: true, dueHasTime: true, completedAt: true },
+        select: { title: true, dueAt: true, dueHasTime: true, completedAt: true, timeZone: true },
       }),
     ]);
 
+  const repeatTotal = await prisma.taskOccurrence.count({
+    where: { task: { ...owned, completedAt: undefined }, completedAt: { gte: sevenDaysAgo, lte: time.now } },
+  });
   const openTasks = openRows.map(toTask);
   const history = lateHistoryByType(historyRows);
   const ranked = rankDoFirst(
@@ -527,6 +537,7 @@ export async function getHomeSummary(userId: string, time: ClientTime) {
     today: { total: todayTotal, tasks: todayRows.map(toTask) },
     needsAttention: { total: needs.total, tasks: needs.tasks.slice(0, 3) },
     upcoming: { total: upcomingTotal, tasks: upcomingRows.map(toTask) },
+    weeklyTotal: completedTotal + repeatTotal,
     recentlyCompleted: { total: completedTotal, tasks: completedRows.map(toTask) },
   };
 }
