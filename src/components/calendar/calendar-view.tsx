@@ -1,5 +1,7 @@
 "use client";
 
+import { emitTasksChanged } from "@/hooks/use-projects";
+
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api, toQueryString } from "@/lib/http";
 import { errorMessage } from "@/components/teams/shared";
@@ -101,6 +103,7 @@ export function CalendarView() {
     try {
       await work();
       toast.show(message);
+      emitTasksChanged();
       reload();
     } catch (err) {
       toast.show(errorMessage(err));

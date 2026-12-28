@@ -8,7 +8,7 @@ import { taskInclude, toTask } from "@/services/task.service";
 import { canRemoveMember, isLead, toTeamRole, type TeamRole } from "@/features/teams/roles";
 import { canAnswerInvitation, findInvitationConflict, normalizeEmail } from "@/features/teams/invitations";
 import { PHASE_STATUSES, sameIdSet, type PhaseStatus } from "@/features/teams/phases";
-import { latestVersion } from "@/features/teams/version";
+import { createHash } from "node:crypto";
 import { truncateList } from "@/features/tasks/truncate";
 import type {
   InviteInput,
@@ -410,10 +410,9 @@ export async function reorderPhases(userId: string, teamId: string, ids: string[
 
 /**
  * Everything the team page shows, in one call. Used by the 15-second poll.
- * Members only. The version is the latest task or membership change; phase edits have no
- * timestamp in the schema, so clients apply the whole snapshot rather than comparing versions.
+ * Roles, roster, phases and task revisions all participate in the change check.
  */
-export async function getTeamSnapshot(userId: string, teamId: string): Promise<TeamSnapshot> {
+export async function getTeamSnapshot(userId: string, teamId: string, known?: string, page = 1): Promise<TeamSnapshot | null> {
   const access = await requireMembership(userId, teamId);
   const team = await prisma.team.findUnique({
     where: { id: teamId },
@@ -430,19 +429,21 @@ export async function getTeamSnapshot(userId: string, teamId: string): Promise<T
   });
   if (!team) throw errors.notFound("Team");
 
-  const taskRows = await prisma.task.findMany({
+  const revisions = await prisma.task.findMany({
     where: { teamId, deletedAt: null },
-    include: taskInclude,
-    orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+    select: { id: true, updatedAt: true, assigneeId: true },
+    orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+    skip: (page - 1) * 1000,
     take: 1001,
   });
-  const { items: cappedTasks, truncated } = truncateList(taskRows, 1000);
-
-  const version = latestVersion(
-    [...cappedTasks.map((t) => t.updatedAt), ...team.memberships.map((m) => m.createdAt)],
-    team.createdAt,
-  );
-
+  const version = createHash("sha256").update(JSON.stringify([access, team, page, revisions])).digest("hex");
+  if (version === known) return null;
+  const { items, truncated } = truncateList(revisions, 1000);
+  const cappedTasks = await prisma.task.findMany({
+    where: { teamId, deletedAt: null, id: { in: items.map((t) => t.id) } },
+    include: taskInclude,
+    orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+  });
   return {
     version,
     viewerUserId: userId,

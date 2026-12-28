@@ -35,10 +35,13 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    const initial = window.setTimeout(() => void refresh(), 0);
     const onChange = () => void refresh();
     window.addEventListener("tasks:changed", onChange);
-    return () => window.removeEventListener("tasks:changed", onChange);
+    return () => {
+      window.clearTimeout(initial);
+      window.removeEventListener("tasks:changed", onChange);
+    };
   }, [refresh]);
 
   const value = useMemo(() => ({ projects, tags, loading, refresh }), [projects, tags, loading, refresh]);
