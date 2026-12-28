@@ -10,7 +10,9 @@ import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TaskListSkeleton } from "@/components/ui/skeleton";
 import { btnPrimary, inputClass } from "@/components/ui/styles";
+import { useClock } from "@/hooks/use-clock";
 import { VIEW_TITLES } from "@/features/tasks/views";
+import { undoToggle } from "@/features/tasks/undo";
 import { buildQuery, EMPTY_FILTERS, type Filters } from "@/features/tasks/query";
 import { groupTodayTasks, groupUpcomingTasks } from "@/features/tasks/group";
 import { QuickAdd } from "./quick-add";
@@ -81,11 +83,16 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
   }
 
   const debouncedQ = useDebounced(filters.q, 250);
-  const [now] = useState(() => new Date());
-  const query = useMemo(
+  const now = useClock();
+  const baseQuery = useMemo(
     () => buildQuery(view, { ...filters, q: debouncedQ }, now),
     [view, filters, debouncedQ, now],
   );
+  const filterKey = JSON.stringify({ view, filters, debouncedQ });
+  const [paging, setPaging] = useState({ filterKey, page: 1 });
+  if (paging.filterKey !== filterKey) setPaging({ filterKey, page: 1 });
+  const page = paging.filterKey === filterKey ? paging.page : 1;
+  const query = { ...baseQuery, page };
   const { tasks, truncated, error, loading, update, reorder, reload } = useTasks(query);
   const { projects, tags } = useProjects();
   const { categories } = useCategories();
@@ -121,7 +128,7 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
     const completing = !task.completed;
     const snapshot = task;
     try {
-      await update(
+      const saved = await update(
         task.id,
         { completed: completing },
         { completed: completing, completedAt: completing ? new Date().toISOString() : null },
@@ -130,11 +137,14 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
         message: completing ? "Task completed" : "Task reopened",
         actionLabel: "Undo",
         onAction: async () => {
-          await update(snapshot.id, {
-            completed: snapshot.completed,
-            dueAt: snapshot.dueAt,
-            reminderAt: snapshot.reminderAt,
-          });
+          try {
+            await update(snapshot.id, {
+              ...undoToggle(snapshot),
+              undoOccurrence: snapshot.recurrence && snapshot.dueAt && completing ? saved.updatedAt : undefined,
+            });
+          } catch (err) {
+            toast.show((err as Error).message);
+          }
         },
       });
     } catch (err) {
@@ -256,10 +266,12 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
         </div>
       )}
 
-      {tasks && truncated && (
-        <p role="status" className="rounded-sm border border-rule bg-paper-2 px-4 py-3 text-sm text-muted">
-          Showing the first 1,000 tasks. Narrow your filters to see the rest.
-        </p>
+      {tasks && (truncated || page > 1) && (
+        <nav aria-label="Task pages" className="flex items-center gap-3 text-sm">
+          <button className={btnPrimary} disabled={page === 1} onClick={() => setPaging({ filterKey, page: page - 1 })}>Previous</button>
+          Page {page}
+          <button className={btnPrimary} disabled={!truncated} onClick={() => setPaging({ filterKey, page: page + 1 })}>Next</button>
+        </nav>
       )}
 
       {loading && <TaskListSkeleton />}

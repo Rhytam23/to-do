@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Issue #76: a due reminder is returned only to the request that claims it.
 const prismaMock = vi.hoisted(() => ({
-  task: { findMany: vi.fn(), updateMany: vi.fn() },
+  task: { findMany: vi.fn(), updateManyAndReturn: vi.fn(), updateMany: vi.fn() },
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
-import { claimDueReminders } from "@/services/task.service";
+import { claimDueReminders } from "@/services/reminder.service";
 
 const NOW = new Date("2026-12-12T09:00:00.000Z");
 
@@ -50,28 +50,25 @@ describe("claimDueReminders (issue #76)", () => {
     vi.clearAllMocks();
   });
 
-  it("writes reminderSentAt only where it is still null, per task", async () => {
-    prismaMock.task.findMany.mockResolvedValue([row("a"), row("b")] as never);
-    prismaMock.task.updateMany.mockResolvedValue({ count: 1 });
-
-    await claimDueReminders("u1", NOW);
-
-    expect(prismaMock.task.updateMany).toHaveBeenCalledWith({
-      where: { id: "a", reminderSentAt: null },
-      data: { reminderSentAt: NOW },
-    });
-    expect(prismaMock.task.updateMany).toHaveBeenCalledWith({
-      where: { id: "b", reminderSentAt: null },
-      data: { reminderSentAt: NOW },
-    });
+  it("leases all due rows in one conditional write and waits for acknowledgement", async () => {
+    prismaMock.task.findMany.mockResolvedValue([row("a"), row("b")]);
+    prismaMock.task.updateManyAndReturn.mockResolvedValue([row("a"), row("b")]);
+    const { lease } = await claimDueReminders("u1", NOW);
+    expect(prismaMock.task.updateManyAndReturn).toHaveBeenCalledTimes(1);
+    expect(prismaMock.task.updateManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ userId: "u1", reminderSentAt: null, id: { in: ["a","b"] },
+        OR: [{ reminderLeaseUntil: null }, { reminderLeaseUntil: { lte: NOW } }] }),
+      data: { reminderLease: lease, reminderLeaseUntil: new Date(NOW.getTime() + 180000) },
+    }));
+    expect(prismaMock.task.updateMany).not.toHaveBeenCalled();
   });
 
   it("returns only the reminders this request claimed", async () => {
     prismaMock.task.findMany.mockResolvedValue([row("a"), row("b")] as never);
     // Another tab claimed "a" first, so this request's conditional write matches nothing for it.
-    prismaMock.task.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+    prismaMock.task.updateManyAndReturn.mockResolvedValueOnce([row("b")]);
 
-    const claimed = await claimDueReminders("u1", NOW);
+    const { tasks: claimed } = await claimDueReminders("u1", NOW);
 
     expect(claimed.map((t) => t.id)).toEqual(["b"]);
   });
@@ -79,9 +76,10 @@ describe("claimDueReminders (issue #76)", () => {
   it("returns nothing and writes nothing when no reminder is due", async () => {
     prismaMock.task.findMany.mockResolvedValue([] as never);
 
-    const claimed = await claimDueReminders("u1", NOW);
+    const { tasks: claimed } = await claimDueReminders("u1", NOW);
 
     expect(claimed).toEqual([]);
+    expect(prismaMock.task.updateManyAndReturn).not.toHaveBeenCalled();
     expect(prismaMock.task.updateMany).not.toHaveBeenCalled();
   });
 });

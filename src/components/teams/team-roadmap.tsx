@@ -100,7 +100,7 @@ export function TeamRoadmap({ teamId, phases, isLead, onChanged }: TeamRoadmapPr
       )}
 
       {isLead && (
-        <form onSubmit={addPhase} noValidate className="mt-6 grid gap-3 border-t border-rule pt-5 sm:grid-cols-2">
+        <form onSubmit={addPhase} noValidate className="mt-6 grid grid-cols-1 gap-3 border-t border-rule pt-5 sm:grid-cols-2">
           <h3 className="text-sm font-semibold text-ink sm:col-span-2">Add a phase</h3>
           <div className="sm:col-span-2">
             <TextInput
@@ -225,7 +225,7 @@ function PhaseRow({ base, phase, isLead, isFirst, isLast, busy, onRun, onMove }:
 
       {isLead && editing && (
         <form
-          className="mt-3 grid gap-3 sm:grid-cols-2"
+          className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
             void save();

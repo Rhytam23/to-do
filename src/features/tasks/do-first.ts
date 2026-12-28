@@ -100,7 +100,7 @@ export function lateHistoryByType(completed: readonly CompletedTaskLike[]): Map<
 
     const history = byType.get(key) ?? { completed: 0, late: 0 };
     history.completed += 1;
-    if (completionLabel(task.completedAt, task.dueAt, task.dueHasTime) === "late") history.late += 1;
+    if (completionLabel(task.completedAt, task.dueAt, task.dueHasTime, task.timeZone) === "late") history.late += 1;
     byType.set(key, history);
   }
 
@@ -108,6 +108,7 @@ export function lateHistoryByType(completed: readonly CompletedTaskLike[]): Map<
 }
 
 export interface CompletedTaskLike {
+  timeZone?: string | null;
   title: string;
   dueAt: Date | null;
   dueHasTime: boolean;

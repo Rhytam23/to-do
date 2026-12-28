@@ -10,7 +10,7 @@ import { MAX_ROWS } from "@/types/calendar-schemas";
  */
 
 export async function getAnalytics(userId: string, range: { from: Date; to: Date }): Promise<AnalyticsResponse> {
-  const [user, rows] = await Promise.all([
+  const [user, rows, occurrences] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { weeklyTarget: true, monthlyTarget: true },
@@ -28,15 +28,23 @@ export async function getAnalytics(userId: string, range: { from: Date; to: Date
       select: { completedAt: true },
       take: MAX_ROWS + 1,
     }),
+    prisma.taskOccurrence.findMany({
+      where: {
+        completedAt: { gte: range.from, lt: range.to },
+        task: { userId, teamId: null, parentId: null, deletedAt: null, archivedAt: null },
+      },
+      select: { completedAt: true },
+      take: MAX_ROWS + 1,
+    }),
   ]);
   if (!user) throw errors.notFound("User");
-  if (rows.length > MAX_ROWS) {
+  if (rows.length + occurrences.length > MAX_ROWS) {
     throw errors.validation("Too many completed tasks in this range. Choose a shorter range.");
   }
   return {
     weeklyTarget: user.weeklyTarget,
     monthlyTarget: user.monthlyTarget,
-    completedAt: rows.flatMap((r) => (r.completedAt ? [r.completedAt.toISOString()] : [])),
+    completedAt: [...rows, ...occurrences].flatMap((r) => (r.completedAt ? [r.completedAt.toISOString()] : [])).sort(),
   };
 }
 

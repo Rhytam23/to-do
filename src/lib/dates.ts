@@ -54,7 +54,7 @@ export function formatDue(iso: string | null, hasTime: boolean, now = new Date()
   const diffDays = Math.round((dueDay.getTime() - today.getTime()) / 86_400_000);
   const time = hasTime ? due.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "";
 
-  if (diffDays < 0) {
+  if (diffDays < 0 || (hasTime && due < now)) {
     const day = due.toLocaleDateString(undefined, { month: "short", day: "numeric" });
     return { label: `Overdue, ${day}${time ? ` ${time}` : ""}`, tone: "overdue" };
   }

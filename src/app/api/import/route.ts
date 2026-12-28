@@ -1,3 +1,4 @@
+import { zoneSchema } from "@/types/schemas";
 import { route, json } from "@/lib/api";
 import { requireUser } from "@/lib/session";
 import { AppError, errors } from "@/lib/errors";
@@ -96,7 +97,7 @@ export const POST = route(async (req) => {
     }
 
     const duplicates = duplicateFieldSchema.parse(form.get("duplicates") ?? "skip");
-    return json(await runImport(user.id, bytes, kind, roles, statusMap, duplicates));
+    return json(await runImport(user.id, bytes, kind, roles, statusMap, duplicates, zoneSchema.parse(form.get("timeZone") ?? "UTC")));
   } catch (err) {
     if (err instanceof ImportInputError) throw errors.badRequest(err.message);
     throw err;
