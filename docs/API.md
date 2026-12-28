@@ -66,7 +66,12 @@ Back-entered finish: `completedAt` (ISO) on a PATCH that also sets `progress` to
 Start date: `startAt` (ISO) on create and update. Leaving it empty stores the entry time; on update, `null` resets it to `createdAt`.
 
 Progress rules: 100 completes the task. Setting progress below 100 clears `completedAt`. Reopening caps
-progress at 99. Completing a recurring task rolls it forward and resets progress to 0.
+progress at 99. A single PATCH can edit the schedule and complete the task together.
+The server checks a submitted finish against the resulting start date and recurrence.
+If the task still has a repeat rule and a due date, completion advances that date by
+one interval, shifts any reminder by the same amount, resets progress to 0 and
+unchecks all checklist items, including those sent in the PATCH. Clearing the rule
+or due date allows ordinary completion. A cleared reminder stays cleared.
 
 ## Projects, categories, tags
 
