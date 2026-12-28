@@ -11,7 +11,7 @@ const body = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], 
 
 export const metadata: Metadata = {
   title: { default: "To-Do", template: "%s | To-Do" },
-  description: "A daybook for your tasks: type what you need to do, and see what is due.",
+  description: "Manage shared tasks, assignments and team roadmaps.",
 };
 
 // Must match the --paper token in globals.css for each mode.

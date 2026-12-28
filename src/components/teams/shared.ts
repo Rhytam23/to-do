@@ -20,4 +20,4 @@ export const sectionTitleClass = "mb-4 text-base font-semibold text-ink";
 export const smallButtonClass =
   "rounded-md px-2.5 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-paper-2 hover:text-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent";
 export const selectClass =
-  "rounded-md border border-rule bg-surface px-2.5 py-1.5 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25";
+  "min-w-0 max-w-full rounded-md border border-rule bg-surface px-2.5 py-1.5 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25";

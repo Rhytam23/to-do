@@ -23,15 +23,15 @@ const COLLAPSED_KEY = "todo-sidebar-collapsed";
 
 /** Sidebar links, in the order the spec lists them. Teams, Calendar, Analytics and Import are owned by other slices. */
 const VIEWS = [
-  { href: "/home", label: "Home", icon: "⌂" },
+  { href: "/teams", label: "Teams", icon: "\u25ce" },
+  { href: "/home", label: "My dashboard", icon: "⌂" },
   { href: "/needs-attention", label: "Needs attention", icon: "!" },
   { href: "/today", label: "Today", icon: "☀" },
   { href: "/upcoming", label: "Upcoming", icon: "▦" },
-  { href: "/all", label: "All tasks", icon: "≡" },
+  { href: "/all", label: "My tasks", icon: "≡" },
   { href: "/completed", label: "Completed", icon: "✓" },
   { href: "/inbox", label: "Inbox", icon: "◻" },
   { href: "/archived", label: "Archived", icon: "▣" },
-  { href: "/teams", label: "Teams", icon: "◎" },
   { href: "/calendar", label: "Calendar", icon: "▤" },
   { href: "/analytics", label: "Analytics", icon: "↗" },
   { href: "/import", label: "Import", icon: "↥" },
@@ -143,7 +143,7 @@ function SidebarBody({ collapsed, pathname, onNavigate }: { collapsed: boolean; 
     <nav aria-label="Main navigation" className="flex flex-1 flex-col gap-6 overflow-y-auto p-3">
       <ul className="space-y-1">
         {VIEWS.map((v) => {
-          const active = pathname === v.href;
+          const active = pathname === v.href || (v.href === "/teams" && pathname.startsWith("/teams/"));
           return (
             <li key={v.href}>
               <Link
