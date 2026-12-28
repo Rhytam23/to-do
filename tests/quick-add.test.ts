@@ -5,6 +5,63 @@ import { parseQuickAdd } from "@/features/quick-add/parse";
 const now = new Date(2026, 11, 2, 10, 0, 0);
 
 describe("parseQuickAdd", () => {
+  describe("schedule parsing (#114)", () => {
+    it.each([
+      "2026-02-30", "2026-00-05", "2026-13-01", "April 31", "Jan 0", "Feb 29, 2027",
+      "Marching 5", "Maybe 3", "13pm", "0am", "11:60 pm", "13:30 pm", "25:05pm", "24:00",
+    ])("leaves %s in the title without scheduling it", (token) => {
+      const title = `Review ${token}`;
+      expect(parseQuickAdd(title, now)).toMatchObject({ title, dueAt: null, dueHasTime: false });
+    });
+
+    it("does not turn an impossible date with a time into a task due today", () => {
+      expect(parseQuickAdd("Call 2026-02-30 at 5pm !high", now)).toMatchObject({
+        title: "Call 2026-02-30 at 5pm", dueAt: null, dueHasTime: false, priority: "high",
+      });
+    });
+
+    it("keeps the valid date when the time is invalid", () => {
+      expect(parseQuickAdd("Call tomorrow 13:65pm", now)).toMatchObject({
+        title: "Call 13:65pm", dueAt: new Date(2026, 11, 3), dueHasTime: false,
+      });
+    });
+
+    it("keeps a person's name before a time and removes only the matched token", () => {
+      expect(parseQuickAdd("Call May 4:30 pm", now)).toMatchObject({
+        title: "Call May", dueAt: new Date(2026, 11, 2, 16, 30),
+      });
+      expect(parseQuickAdd("Review abc5pm 5pm", now).title).toBe("Review abc5pm");
+    });
+
+    it("respects explicit years and preserves the local time", () => {
+      expect(parseQuickAdd("Meet Dec 5 2027 at 9am", now)).toMatchObject({
+        title: "Meet", dueAt: new Date(2027, 11, 5, 9), dueHasTime: true,
+      });
+      expect(parseQuickAdd("Meet February 29th, 2024", now).dueAt).toEqual(new Date(2024, 1, 29));
+      expect(parseQuickAdd("Plan Sept. 3", now).dueAt).toEqual(new Date(2027, 8, 3));
+      expect(parseQuickAdd("Plan 2028-02-29 23:59", now).dueAt).toEqual(new Date(2028, 1, 29, 23, 59));
+    });
+
+    it("finds the next leap day even across a non-leap century", () => {
+      expect(parseQuickAdd("Meet Feb 29", now).dueAt).toEqual(new Date(2028, 1, 29));
+      expect(parseQuickAdd("Meet Feb 29", new Date(2096, 2, 1)).dueAt).toEqual(new Date(2104, 1, 29));
+    });
+
+    it.each([["day", "daily"], ["daily", "daily"], ["week", "weekly"], ["month", "monthly"], ["year", "yearly"]])(
+      "starts every %s today when there is no other date", (word, recurrence) => {
+        expect(parseQuickAdd(`Run every ${word}`, now)).toMatchObject({
+          title: "Run", recurrence, dueAt: new Date(2026, 11, 2), dueHasTime: false,
+        });
+      },
+    );
+
+    it("keeps a supplied first date and time for repeats", () => {
+      expect(parseQuickAdd("Run every day tomorrow at 6am", now)).toMatchObject({
+        title: "Run", recurrence: "daily", dueAt: new Date(2026, 11, 3, 6), dueHasTime: true,
+      });
+    });
+  });
+
   it("parses the example from the brief", () => {
     const r = parseQuickAdd("Pay rent tomorrow 5pm !high", now);
     expect(r.title).toBe("Pay rent");
