@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HIGH_WITHIN_DAYS, MEDIUM_WITHIN_DAYS, suggestPriority } from "@/features/tasks/priority-suggestion";
+import { HIGH_WITHIN_DAYS, MEDIUM_WITHIN_DAYS, PRIORITY_CONFIDENCE, suggestPriority } from "@/features/tasks/priority-suggestion";
 import { midnightInZone } from "@/features/recurrence/zoned";
 
 // Local-time fixtures so the tests hold in any timezone. "Today" is 8 Dec 2026.
@@ -19,6 +19,7 @@ describe("suggestPriority", () => {
   it("suggests high for an overdue timed task, and says so", () => {
     expect(suggestPriority(timed(2026, 12, 8, 9), NOW, DAY_START)).toEqual({
       priority: "high",
+      confidence: PRIORITY_CONFIDENCE.overdue,
       reason: "High, because it's overdue.",
     });
   });
@@ -30,6 +31,7 @@ describe("suggestPriority", () => {
   it("treats a date-only task due today as due today, not overdue", () => {
     expect(suggestPriority(dateOnly(2026, 12, 8), NOW, DAY_START)).toEqual({
       priority: "high",
+      confidence: PRIORITY_CONFIDENCE.high,
       reason: "High, because it's due today.",
     });
   });
@@ -37,6 +39,7 @@ describe("suggestPriority", () => {
   it("suggests high for tomorrow, and says so", () => {
     expect(suggestPriority(dateOnly(2026, 12, 9), NOW, DAY_START)).toEqual({
       priority: "high",
+      confidence: PRIORITY_CONFIDENCE.high,
       reason: "High, because it's due tomorrow.",
     });
   });
@@ -46,18 +49,22 @@ describe("suggestPriority", () => {
     expect(MEDIUM_WITHIN_DAYS).toBe(7);
     expect(suggestPriority(dateOnly(2026, 12, 10), NOW, DAY_START)).toEqual({
       priority: "high",
+      confidence: PRIORITY_CONFIDENCE.high,
       reason: "High, because it's due in 2 days.",
     });
     expect(suggestPriority(dateOnly(2026, 12, 11), NOW, DAY_START)).toEqual({
       priority: "medium",
+      confidence: PRIORITY_CONFIDENCE.medium,
       reason: "Medium, because it's due in 3 days.",
     });
     expect(suggestPriority(dateOnly(2026, 12, 15), NOW, DAY_START)).toEqual({
       priority: "medium",
+      confidence: PRIORITY_CONFIDENCE.medium,
       reason: "Medium, because it's due in 7 days.",
     });
     expect(suggestPriority(dateOnly(2026, 12, 16), NOW, DAY_START)).toEqual({
       priority: "low",
+      confidence: PRIORITY_CONFIDENCE.low,
       reason: "Low, because it's due in 8 days.",
     });
   });
@@ -65,6 +72,7 @@ describe("suggestPriority", () => {
   it("counts calendar days, so a timed task later today is due today even before its time", () => {
     expect(suggestPriority(timed(2026, 12, 8, 18), NOW, DAY_START)).toEqual({
       priority: "high",
+      confidence: PRIORITY_CONFIDENCE.high,
       reason: "High, because it's due today.",
     });
   });
@@ -85,8 +93,38 @@ describe("suggestPriority in a named zone (server)", () => {
       const dueAt = midnightInZone("2026-12-10", zone); // date-only: midnight in the zone
       expect(suggestPriority({ dueAt, dueHasTime: false }, now, dayStart, zone)).toEqual({
         priority: "high",
+        confidence: PRIORITY_CONFIDENCE.high,
         reason: "High, because it's due in 2 days.",
       });
     });
   }
+});
+
+describe("suggestPriority confidence (#153)", () => {
+  const dayStart = new Date(2026, 11, 8); // local midnight, 8 Dec 2026
+  const now = new Date(2026, 11, 8, 10, 0);
+  const inDays = (n: number) => new Date(2026, 11, 8 + n, 12, 0);
+
+  it("gives the strongest confidence to an overdue task, and the weakest to a far-off one", () => {
+    expect(suggestPriority({ dueAt: new Date(2026, 11, 7, 12, 0), dueHasTime: true }, now, dayStart)?.confidence).toBe(
+      PRIORITY_CONFIDENCE.overdue,
+    );
+    expect(suggestPriority({ dueAt: inDays(20), dueHasTime: true }, now, dayStart)?.confidence).toBe(PRIORITY_CONFIDENCE.low);
+  });
+
+  it("uses the high, medium and low bands for the matching distances", () => {
+    expect(suggestPriority({ dueAt: inDays(1), dueHasTime: true }, now, dayStart)?.confidence).toBe(PRIORITY_CONFIDENCE.high);
+    expect(suggestPriority({ dueAt: inDays(5), dueHasTime: true }, now, dayStart)?.confidence).toBe(PRIORITY_CONFIDENCE.medium);
+    expect(PRIORITY_CONFIDENCE.overdue).toBeGreaterThan(PRIORITY_CONFIDENCE.high);
+    expect(PRIORITY_CONFIDENCE.high).toBeGreaterThan(PRIORITY_CONFIDENCE.medium);
+    expect(PRIORITY_CONFIDENCE.medium).toBeGreaterThan(PRIORITY_CONFIDENCE.low);
+  });
+
+  it("keeps the same priority and reason as before", () => {
+    expect(suggestPriority({ dueAt: inDays(1), dueHasTime: true }, now, dayStart)).toMatchObject({
+      priority: "high",
+      confidence: PRIORITY_CONFIDENCE.high,
+      reason: "High, because it's due tomorrow.",
+    });
+  });
 });

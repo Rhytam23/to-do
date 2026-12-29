@@ -18,19 +18,43 @@ export const LIST_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
- * The list a title belongs to, or null. The list with the most matching words wins; a tie goes to
- * the list that appears first in LIST_KEYWORDS.
+ * A suggestion from a fixed rule. `confidence` is a rule strength between 0 and 1, NOT a probability.
+ * It becomes a calibrated probability only after accept/dismiss data exists (a later issue).
  */
-export function inferListName(title: string): string | null {
+export interface Suggestion<T> {
+  value: T;
+  confidence: number;
+  /** Plain-language reason shown to the user. */
+  reason: string;
+}
+
+/** Confidence for one matched word, and for two or more. */
+export const LIST_CONFIDENCE_ONE_WORD = 0.5;
+export const LIST_CONFIDENCE_SEVERAL_WORDS = 0.7;
+
+/**
+ * The list a title belongs to, with its confidence and reason, or null. The list with the most
+ * matching words wins; a tie goes to the list that appears first in LIST_KEYWORDS.
+ */
+export function suggestList(title: string): Suggestion<string> | null {
   const words = new Set(title.toLowerCase().match(/[a-z]+/g) ?? []);
-  let best: string | null = null;
-  let bestScore = 0;
+  let best: { list: string; matched: string[] } | null = null;
   for (const [list, keywords] of Object.entries(LIST_KEYWORDS)) {
-    const score = keywords.filter((k) => words.has(k)).length;
-    if (score > bestScore) {
-      best = list;
-      bestScore = score;
-    }
+    const matched = keywords.filter((k) => words.has(k));
+    if (matched.length > (best?.matched.length ?? 0)) best = { list, matched };
   }
-  return best;
+  if (!best) return null;
+
+  const confidence = best.matched.length >= 2 ? LIST_CONFIDENCE_SEVERAL_WORDS : LIST_CONFIDENCE_ONE_WORD;
+  const quoted = best.matched.map((w) => `"${w}"`).join(" and ");
+  return {
+    value: best.list,
+    confidence,
+    reason: `${best.list}, because the title mentions ${quoted}.`,
+  };
+}
+
+/** The list name only, or null. Kept for callers that do not need the confidence. */
+export function inferListName(title: string): string | null {
+  return suggestList(title)?.value ?? null;
 }
