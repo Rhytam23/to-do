@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { quickAddSuggestions } from "@/features/quick-add/suggestions";
+import { quickAddSuggestions, resolvedChoices } from "@/features/quick-add/suggestions";
 
 const dayStart = new Date(2026, 11, 8);
 const now = new Date(2026, 11, 8, 10, 0);
@@ -41,5 +41,35 @@ describe("quickAddSuggestions", () => {
       { listChosen: false, now, dayStart },
     );
     expect(JSON.stringify(s)).not.toMatch(/confidence/);
+  });
+});
+
+describe("resolvedChoices (accept and dismiss)", () => {
+  const suggestions = {
+    list: { name: "Groceries", reason: "x" },
+    priority: { value: "high" as const, reason: "y" },
+  };
+
+  it("sends the suggested values when nothing was touched", () => {
+    expect(resolvedChoices(null, suggestions, {})).toEqual({ priority: "high" });
+  });
+
+  it("sends the suggested values when the user accepted them", () => {
+    expect(resolvedChoices(null, suggestions, { list: "accepted", priority: "accepted" })).toEqual({ priority: "high" });
+  });
+
+  it("sends Inbox and medium when both suggestions are dismissed", () => {
+    expect(resolvedChoices(null, suggestions, { list: "dismissed", priority: "dismissed" })).toEqual({
+      projectId: null,
+      priority: "medium",
+    });
+  });
+
+  it("never overrides a priority the user typed", () => {
+    expect(resolvedChoices("low", suggestions, { priority: "dismissed" })).toEqual({ priority: "low" });
+  });
+
+  it("sends nothing about the list when there was no list suggestion", () => {
+    expect(resolvedChoices(null, { priority: suggestions.priority }, { list: "dismissed" })).toEqual({ priority: "high" });
   });
 });

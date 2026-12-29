@@ -32,3 +32,34 @@ export function quickAddSuggestions(
 
   return out;
 }
+
+/** What the user chose for each suggestion. Undefined means the user has not touched it: it is used. */
+export type SuggestionDecision = "accepted" | "dismissed";
+
+export interface SuggestionDecisions {
+  list?: SuggestionDecision;
+  priority?: SuggestionDecision;
+}
+
+/**
+ * The values to send for a new task, given the suggestions and what the user chose.
+ * - A suggestion that is used (or not touched) is sent as its value, so the saved task matches what was shown.
+ * - A dismissed list suggestion goes to Inbox (explicit null).
+ * - A dismissed priority suggestion falls back to medium, the default before suggestions existed.
+ */
+export function resolvedChoices(
+  typedPriority: Priority | null,
+  suggestions: QuickAddSuggestions,
+  decisions: SuggestionDecisions,
+): { projectId?: null; priority?: Priority } {
+  const out: { projectId?: null; priority?: Priority } = {};
+
+  if (suggestions.list && decisions.list === "dismissed") out.projectId = null;
+
+  if (typedPriority) out.priority = typedPriority;
+  else if (suggestions.priority) {
+    out.priority = decisions.priority === "dismissed" ? "medium" : suggestions.priority.value;
+  }
+
+  return out;
+}
