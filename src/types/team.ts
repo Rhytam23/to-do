@@ -52,6 +52,7 @@ export interface TeamInvitation {
 
 /** Everything the team page shows, polled about every 15 seconds. */
 export interface TeamSnapshot {
+  inviteLink: import("@/features/teams/join").LeadLink | null;
   /** Opaque revision for this viewer, team and page. */
   version: string;
   /** The signed-in user, so the UI can show progress controls to the assignee. */

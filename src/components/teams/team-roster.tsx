@@ -53,7 +53,7 @@ export function TeamRoster({ teamId, members, viewerUserId, isLead, onChanged }:
       await api(`/api/teams/${encodeURIComponent(teamId)}/invitations`, { method: "POST", body: { email: sent } });
       setEmail("");
       // Wording matters: the mailer may only log in development, so do not claim delivery.
-      setNotice(`Invitation created for ${sent}. They will see it in Teams when they sign in.`);
+      setNotice(`Invitation created for ${sent}. They can see it after verifying their email.`);
       await loadPending();
     } catch (err) {
       setFieldErrors(fieldErrorsOf(err));
@@ -109,7 +109,7 @@ export function TeamRoster({ teamId, members, viewerUserId, isLead, onChanged }:
 
       {isLead && (
         <div className="mt-6 border-t border-rule pt-5">
-          <h3 className="mb-3 text-sm font-semibold text-ink">Invite someone</h3>
+          <h3 className="mb-3 text-sm font-semibold text-ink">Invite by email</h3>
           <form onSubmit={invite} noValidate className="space-y-3">
             <TextInput
               label="Email address"

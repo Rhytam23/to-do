@@ -47,8 +47,9 @@ export async function requireMembership(
   userId: string,
   teamId: string,
   opts: { role?: TeamRole } = {},
+  db: Prisma.TransactionClient = prisma,
 ): Promise<TeamAccess> {
-  const row = await prisma.teamMembership.findUnique({
+  const row = await db.teamMembership.findUnique({
     where: { teamId_userId: { teamId, userId } },
     select: { role: true },
   });
@@ -59,7 +60,7 @@ export async function requireMembership(
 }
 
 /** Serialises writes to one team (roster, invitations, roadmap) inside a transaction. */
-async function lockTeam(tx: Prisma.TransactionClient, teamId: string): Promise<void> {
+export async function lockTeam(tx: Prisma.TransactionClient, teamId: string): Promise<void> {
   await tx.$queryRaw`SELECT id FROM "Team" WHERE id = ${teamId} FOR UPDATE`;
 }
 
@@ -311,6 +312,11 @@ export async function answerInvitation(
     if (result.count !== 1) throw errors.conflict("This invitation has already been answered.");
 
     if (action === "accept") {
+      await lockTeam(tx, invitation.teamId);
+      await tx.teamJoinRequest.updateMany({
+        where: { link: { teamId: invitation.teamId }, userId: user.id, status: "pending" },
+        data: { status: "approved" },
+      });
       await tx.teamMembership.upsert({
         where: { teamId_userId: { teamId: invitation.teamId, userId: user.id } },
         create: { teamId: invitation.teamId, userId: user.id, role: "member" },
@@ -429,6 +435,24 @@ export async function getTeamSnapshot(userId: string, teamId: string, known?: st
   });
   if (!team) throw errors.notFound("Team");
 
+  // Only leads see applicant addresses. Never return the link secret or its hash.
+  const active = access.role === "lead" ? await prisma.teamInviteLink.findFirst({
+    where: { teamId, expiresAt: { gt: new Date() } },
+    select: {
+      id: true, expiresAt: true,
+      requests: {
+        where: { status: "pending" }, orderBy: { createdAt: "asc" }, take: 100,
+        select: { id: true, user: { select: { email: true, name: true, emailVerifiedAt: true } } },
+      },
+    },
+  }) : null;
+  const inviteLink = active && {
+    id: active.id, expiresAt: active.expiresAt.toISOString(),
+    requests: active.requests.map(({ id, user }) => ({
+      id, name: user.name, email: user.email, verified: Boolean(user.emailVerifiedAt),
+    })),
+  };
+
   const revisions = await prisma.task.findMany({
     where: { teamId, deletedAt: null },
     select: { id: true, updatedAt: true, assigneeId: true },
@@ -436,7 +460,7 @@ export async function getTeamSnapshot(userId: string, teamId: string, known?: st
     skip: (page - 1) * 1000,
     take: 1001,
   });
-  const version = createHash("sha256").update(JSON.stringify([access, team, page, revisions])).digest("hex");
+  const version = createHash("sha256").update(JSON.stringify([access, team, page, revisions, inviteLink])).digest("hex");
   if (version === known) return null;
   const { items, truncated } = truncateList(revisions, 1000);
   const cappedTasks = await prisma.task.findMany({
@@ -446,6 +470,7 @@ export async function getTeamSnapshot(userId: string, teamId: string, known?: st
   });
   return {
     version,
+    inviteLink,
     viewerUserId: userId,
     role: access.role,
     team: { id: team.id, name: team.name, description: team.description },

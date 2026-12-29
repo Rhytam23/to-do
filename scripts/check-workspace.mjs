@@ -12,7 +12,7 @@ assert.ok(["localhost", "127.0.0.1"].includes(dbUrl.hostname));
 const db = new PrismaClient();
 const baseURL = "http://localhost:3137";
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "3137", "-H", "127.0.0.1"], {
-  stdio: "inherit", windowsHide: true, env: { ...process.env, MAIL_FROM: "", RESEND_API_KEY: "", APP_URL: baseURL },
+  stdio: "inherit", windowsHide: true, env: { ...process.env, MAIL_FROM: "", RESEND_API_KEY: "", APP_URL: baseURL, GOOGLE_CLIENT_ID: "fixture", GOOGLE_CLIENT_SECRET: "fixture" },
 });
 let browser;
 const suffix = randomUUID();
@@ -134,6 +134,76 @@ try {
       "The team page overflows horizontally at width " + width);
   }
   console.log("Passed signup, team creation, cross-account isolation, assignment, completion and shared display");
+
+  // A link never replaces the lead's approval. Test a new signup in a third browser.
+  await page.reload();
+  const linkPath = root + "/invite-link";
+  const manage = (ctx, data) => ctx.request.post(linkPath, { data });
+  const createLink = page.getByRole("button", { name: "Create invite link" });
+  await createLink.click();
+  const address = page.getByLabel("Invitation link", { exact: true });
+  const sharedUrl = await address.inputValue();
+  assert.ok(sharedUrl.startsWith(baseURL + "/join#"));
+  const token = new URL(sharedUrl).hash.slice(1);
+  const guest = await browser.newContext({ baseURL, viewport: { width: 390, height: 800 } });
+  const visitor = await guest.newPage();
+  visitor.setDefaultTimeout(10000);
+  const join = (action, value = token) => guest.request.post("/api/join", { data: { token: value, action } });
+  assert.equal((await join("request")).status(), 401);
+  await visitor.goto(sharedUrl);
+  await visitor.getByText("Create an account", { exact: true }).waitFor();
+  assert.equal(visitor.url(), baseURL + "/join");
+  if (process.env.REVIEW_OUTPUT) {
+    await visitor.screenshot({ path: process.env.REVIEW_OUTPUT + "/join-login.png", animations: "disabled" });
+  }
+  await visitor.getByText("Create an account", { exact: true }).click();
+  await visitor.getByLabel("Email", { exact: true }).fill("guest-" + suffix + "@example.test");
+  await visitor.getByLabel("Password", { exact: true }).fill(password);
+  await visitor.getByRole("button", { name: "Sign up", exact: true }).click();
+  await visitor.getByRole("heading", { name: "Release group" }).waitFor();
+  assert.equal((await guest.request.get(root + "/snapshot")).status(), 404);
+  const preview = await (await join("preview")).json();
+  assert.deepEqual(preview, { status: "available", teamName: "Release group" });
+  await visitor.getByRole("button", { name: "Request to join" }).click();
+  await visitor.getByText(/Waiting for a team lead/).waitFor();
+  assert.equal((await guest.request.get(root + "/snapshot")).status(), 404);
+  assert.equal((await manage(member, { action: "create" })).status(), 403);
+  assert.equal((await (await member.request.get(root + "/snapshot")).json()).inviteLink, null);
+  const leadView = async () => (await (await lead.request.get(root + "/snapshot")).json()).inviteLink;
+  const first = await leadView();
+  assert.equal(first.requests.length, 1);
+  const decline = { action: "decline", requestId: first.requests[0].id };
+  assert.equal((await manage(member, decline)).status(), 403);
+  assert.equal((await manage(lead, decline)).status(), 200);
+  assert.equal((await (await join("request")).json()).status, "declined");
+  assert.equal((await manage(lead, { action: "revoke", linkId: first.id })).status(), 200);
+  assert.equal((await join("request")).status(), 400);
+  const second = await (await manage(lead, { action: "create" })).json();
+  await db.teamInviteLink.update({ where: { id: second.linkId }, data: { expiresAt: new Date(0) } });
+  assert.equal((await join("request", second.token)).status(), 400);
+  const third = await (await manage(lead, { action: "create" })).json();
+  const attempts = await Promise.all([join("request", third.token), join("request", third.token)]);
+  for (const attempt of attempts) assert.equal((await attempt.json()).status, "pending");
+  const pending = await leadView();
+  assert.equal(pending.requests.length, 1);
+  await visitor.goto(baseURL + "/join#" + third.token);
+  await visitor.getByText(/Waiting for a team lead/).waitFor();
+  await page.reload();
+  const approve = page.getByRole("button", { name: "Approve", exact: true });
+  await approve.waitFor();
+  if (process.env.REVIEW_OUTPUT) {
+    await page.screenshot({ path: process.env.REVIEW_OUTPUT + "/join-approval.png", fullPage: true, animations: "disabled" });
+  }
+  await approve.click();
+  await page.getByText("Member added.", { exact: true }).waitFor();
+  await visitor.getByRole("button", { name: "Check status" }).click();
+  await visitor.getByRole("link", { name: "Open team" }).click();
+  await visitor.getByText("Shared release", { exact: true }).first().waitFor();
+  assert.equal((await manage(lead, { action: "approve", requestId: pending.requests[0].id })).status(), 404);
+  assert.equal((await manage(lead, { action: "revoke", linkId: third.linkId })).status(), 200);
+  assert.equal((await guest.request.get(root + "/snapshot")).status(), 200);
+  await guest.close();
+  console.log("Passed link signup, approval, decline, concurrent requests, revocation, expiry and access checks");
 } finally {
   await browser?.close();
   server.kill();

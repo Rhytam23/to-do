@@ -55,6 +55,28 @@ describe("signInWithGoogle linking guard", () => {
     expect(prismaMock.session.create).not.toHaveBeenCalled();
   });
 
+  it("marks a verified Gmail account on the first sign-in", async () => {
+    routeLookups({});
+    await signInWithGoogle({ ...PROFILE, email: "person@gmail.com" });
+    expect(prismaMock.user.create.mock.calls[0][0].data.emailVerifiedAt).toBeInstanceOf(Date);
+  });
+
+  it("verifies an existing Google identity only when its stored address matches", async () => {
+    const profile = { ...PROFILE, email: "person@gmail.com" };
+    routeLookups({ byGoogleId: { id: "u" }, byId: { email: profile.email } });
+    await signInWithGoogle(profile);
+    expect(prismaMock.user.update.mock.calls[0][0].data.emailVerifiedAt).toBeInstanceOf(Date);
+    routeLookups({ byGoogleId: { id: "u" }, byId: { email: "old@gmail.com" } });
+    await signInWithGoogle(profile);
+    expect(prismaMock.user.update.mock.calls[1][0].data.emailVerifiedAt).toBeUndefined();
+  });
+
+  it("never replaces a different linked Google identity", async () => {
+    routeLookups({ byEmail: { id: "another", googleId: "other-sub" } });
+    await expect(signInWithGoogle(PROFILE)).rejects.toThrow("already exists");
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
+
   it("creates a new Google account when the email is unknown", async () => {
     routeLookups({});
     prismaMock.user.create.mockResolvedValue({ id: "user-2", email: PROFILE.email, name: PROFILE.name });

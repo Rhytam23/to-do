@@ -136,3 +136,11 @@ Teams is the default signed-in workspace. GET /api/teams/{teamId}/snapshot accep
 Home accepts weekStart at local Monday midnight. Needs attention accepts a one-based page of 200 items and returns page, tasks and total.
 GET /api/tasks accepts a one-based page. Each page contains up to 1,000 tasks in database order and truncated signals another page. Reorder accepts up to 1,000 open task IDs.
 For overdue queries send overdueNow and overdueDayStart together as ISO instants. Timed tasks use the first boundary and date-only tasks use local midnight. Search remains active.
+
+## Shareable invitations
+
+- POST /api/teams/[teamId]/invite-link requires a Lead session. Send JSON with action create to receive linkId and token once. The UI copies the current origin followed by /join# and the token. Each team can create up to 20 links per hour.
+- Send action revoke with linkId, or approve or decline with requestId, to the same endpoint. Approvals grant the member role. All decisions serialize on the team row.
+- GET /api/teams/[teamId]/snapshot includes inviteLink for leads with an active link. This lists the oldest 100 pending requests with account verification status. Decisions reveal the next requests. Other viewers see null.
+- POST /api/join requires a session and JSON containing token and action preview or request. The limit is 60 attempts per account per minute. Only members receive the team ID. Status is available, pending, declined or member. Preview never requests membership.
+- GET /api/auth/google?next=/join binds a fixed return path to the existing OAuth state. No user-provided redirect target is forwarded to Google.

@@ -63,3 +63,9 @@ Configure REMINDER_CHANNEL=email, CRON_SECRET, RESEND_API_KEY and MAIL_FROM. Sch
 - Runtime errors: in Vercel, open **Runtime Logs** or run `get_runtime_errors` for the last 24 hours.
 
 Set the GitHub repository variable PRODUCTION_APP_URL to the verified HTTPS origin without a trailing slash. A successful Production deployment status runs public smoke checks. Apply migrations before deploying application changes.
+
+## Invite links without a sender domain
+
+Apply 20261229090000_team_links before deploying the new team snapshot. Keep APP_URL equal to the public origin where links are created and opened. Register that exact origin followed by /api/auth/google/callback in Google Cloud. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server. A Vercel hostname works. Use the same tab and origin through sign-in.
+
+For a live check, create a link as a lead, open it in another browser profile and sign in with Google. Request access. Check that the lead sees the expected address and approves the request, then open Teams in the second profile. Revoke the link and confirm the new member keeps access. No email service is required for this flow. Password resets and sending invitation messages still need a mail provider.

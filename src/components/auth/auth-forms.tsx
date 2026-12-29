@@ -12,6 +12,7 @@ import { forgotPasswordSchema, loginSchema, resetPasswordSchema, signupSchema } 
 const GOOGLE_ERRORS: Record<string, string> = {
   google_not_configured: "Google sign-in isn't set up yet. Use email and password.",
   google_state: "Google sign-in expired. Please try again.",
+  google_conflict: "This address already has an account. Log in with the original method to continue.",
   google_failed: "Google sign-in failed. Please try again or use email and password.",
 };
 
@@ -38,7 +39,7 @@ function GoogleButton() {
   const err = params.get("error");
   return (
     <div className="space-y-3">
-      <a href="/api/auth/google" className={`${btnSecondary} w-full`}>
+      <a href={params.get("next") === "/join" ? "/api/auth/google?next=/join" : "/api/auth/google"} className={`${btnSecondary} w-full`}>
         <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
           <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.2l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6C12.3 13.2 17.7 9.5 24 9.5z" />
           <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z" />
@@ -98,7 +99,7 @@ export function LoginForm() {
       subtitle="Log in to see your tasks."
       footer={
         <>
-          New here? <Link href="/signup" className="font-medium text-accent hover:underline dark:text-accent">Create an account</Link>
+          New here? <Link href={params.get("next") === "/join" ? "/signup?next=/join" : "/signup"} className="font-medium text-accent hover:underline dark:text-accent">Create an account</Link>
         </>
       }
     >
@@ -123,6 +124,7 @@ export function LoginForm() {
 }
 
 export function SignupForm() {
+  const params = useSearchParams();
   const router = useRouter();
   const [fields, setFields] = useState({ name: "", email: "", password: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -138,7 +140,7 @@ export function SignupForm() {
     setBusy(true);
     try {
       await api("/api/auth/signup", { method: "POST", body: parsed.data });
-      router.replace("/teams");
+      router.replace(params.get("next") === "/join" ? "/join" : "/teams");
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.fields) setErrors(err.fields);
@@ -154,7 +156,7 @@ export function SignupForm() {
       subtitle="Start a shared workspace or join your team."
       footer={
         <>
-          Already have an account? <Link href="/login" className="font-medium text-accent hover:underline dark:text-accent">Log in</Link>
+          Already have an account? <Link href={params.get("next") === "/join" ? "/login?next=/join" : "/login"} className="font-medium text-accent hover:underline dark:text-accent">Log in</Link>
         </>
       }
     >
