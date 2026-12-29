@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mocked Prisma: checks what updateTask writes for back-entered finish dates (issue #57).
 const prismaMock = vi.hoisted(() => {
-  const state: { row: Record<string, unknown> } = { row: {} };
+  const state: { row: Record<string, unknown>; sameDay: { title: string }[]; occurrences: { task: { title: string } }[] } = {
+    row: {},
+    sameDay: [],
+    occurrences: [],
+  };
   const base = {
     id: "task-1",
     userId: "user-1",
@@ -38,8 +42,10 @@ const prismaMock = vi.hoisted(() => {
     base,
     task: {
       findFirst: vi.fn(async () => ({ ...state.row })),
+      findMany: vi.fn(async () => state.sameDay),
       update: vi.fn(async () => ({})),
     },
+    taskOccurrence: { findMany: vi.fn(async () => state.occurrences) },
     checklistItem: { deleteMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn() },
     taskTag: { deleteMany: vi.fn(), create: vi.fn() },
     tag: { upsert: vi.fn() },
@@ -70,6 +76,8 @@ function writtenData(): Record<string, unknown> {
 describe("updateTask completion", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    prismaMock.state.sameDay = [];
+    prismaMock.state.occurrences = [];
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
   });
@@ -216,5 +224,53 @@ describe("updateTask completion", () => {
     expect(data.completedAt).toBeNull();
     expect(data.completionRecordedAt).toBeNull();
     expect(data.completionBackdated).toBe(false);
+  });
+});
+
+describe("updateTask same-day duplicates (#145)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    prismaMock.state.sameDay = [];
+    prismaMock.state.occurrences = [];
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+
+  it("rejects completing a title already completed today, and writes nothing", async () => {
+    setRow({ title: "Buy groceries, fruits and vegetables" });
+    prismaMock.state.sameDay = [{ title: "  buy   GROCERIES, fruits and vegetables " }];
+    await expect(updateTask("user-1", "task-1", { completed: true })).rejects.toThrow(
+      'You already completed "Buy groceries, fruits and vegetables" today. Try again on another day.',
+    );
+    expect(prismaMock.task.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects when the earlier completion is a recurring occurrence of the same title today", async () => {
+    setRow({ title: "Buy groceries" });
+    prismaMock.state.occurrences = [{ task: { title: "buy groceries" } }];
+    await expect(updateTask("user-1", "task-1", { completed: true })).rejects.toThrow("already completed");
+    expect(prismaMock.task.update).not.toHaveBeenCalled();
+  });
+
+  it("allows the same title when the other completion is a different title", async () => {
+    setRow({ title: "Buy groceries" });
+    prismaMock.state.sameDay = [{ title: "Buy groceries for the party" }];
+    await updateTask("user-1", "task-1", { completed: true });
+    expect(prismaMock.task.update).toHaveBeenCalled();
+  });
+
+  it("does not check when the task is not being completed", async () => {
+    setRow({ title: "Buy groceries" });
+    prismaMock.state.sameDay = [{ title: "Buy groceries" }];
+    await updateTask("user-1", "task-1", { title: "Buy groceries (list)" });
+    expect(prismaMock.task.findMany).not.toHaveBeenCalled();
+  });
+
+  it("queries only the user's personal tasks, completed inside today's window", async () => {
+    setRow({ title: "Buy groceries" });
+    await updateTask("user-1", "task-1", { completed: true });
+    const args = (prismaMock.task.findMany.mock.calls[0] as unknown as [{ where: Record<string, unknown> }])[0];
+    expect(args.where).toMatchObject({ userId: "user-1", teamId: null, deletedAt: null, id: { not: "task-1" } });
+    expect(args.where.completedAt).toEqual({ gte: expect.any(Date), lt: expect.any(Date) });
   });
 });

@@ -3,7 +3,8 @@ import { addCheckpoint } from "@/services/checkpoint.service";
 import { afterCheckpoint, draftFrom } from "@/components/tasks/task-editor";
 
 const db = vi.hoisted(() => ({
-  task: { findFirst: vi.fn(), update: vi.fn() },
+  task: { findFirst: vi.fn(), findMany: vi.fn(async () => []), update: vi.fn() },
+  taskOccurrence: { findMany: vi.fn(async () => []) },
   checklistItem: { updateMany: vi.fn() },
   taskCheckpoint: { create: vi.fn() },
 }));

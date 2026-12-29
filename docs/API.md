@@ -61,6 +61,8 @@ Sessions are a random token in an httpOnly cookie. The server stores only its SH
 | GET | `/api/tasks/similar?title=` | Earlier personal tasks with the same title (case-insensitive, trimmed). Returns `summary` (`count`, `lastDoneDaysAgo`, `priority`, `deadlineGapDays`) or `null`. Read-only. Used by the new-task hint (#58). |
 | POST | `/api/import` | CSV import (1 MB, 2000 rows, UTF-8). Duplicates are skipped or updated. |
 
+Same-day rule: a title can be completed once per local day in the task's time zone. A second completion returns `409 CONFLICT` with `You already completed "<title>" today. Try again on another day.` and writes nothing (issue #145).
+
 Back-entered finish: `completedAt` (ISO) on a PATCH that also sets `progress` to 100 (or `completed: true`). It must not be after now or before `startAt`, and it is rejected for recurring tasks. The server stores `completionBackdated: true` and `completionRecordedAt` set to the request time.
 
 Start date: `startAt` (ISO) on create and update. Leaving it empty stores the entry time; on update, `null` resets it to `createdAt`.

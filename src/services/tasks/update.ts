@@ -5,10 +5,49 @@ import { nextOccurrence } from "@/features/recurrence/recurrence";
 import { resolveCompletion } from "@/features/tasks/completion";
 import { resolveStartAt } from "@/features/tasks/start";
 import { checkFinishInstant } from "@/features/tasks/backdating";
+import { dayWindow, duplicateMessage, localDay, normaliseTitle } from "@/features/tasks/same-day";
 import type { Recurrence, Task } from "@/types/task";
 import type { TaskUpdateInput } from "@/types/schemas";
 import { normalizeTags, findOwnedTask, assertOwnedCategory, assertOwnedProject } from "./access";
 import { getTask } from "./queries";
+
+/**
+ * A title can be completed once per local day (issue #145). Checks completed tasks with the same
+ * title, and completed occurrences of recurring tasks, in the user's zone. Own task is skipped,
+ * so a reopened task can be completed again.
+ */
+async function assertNoSameDayDuplicate(
+  userId: string,
+  existing: { id: string; title: string },
+  completedAt: Date,
+  zone: string,
+  transaction?: Prisma.TransactionClient,
+): Promise<void> {
+  const db = transaction ?? prisma;
+  const { start, end } = dayWindow(localDay(completedAt, zone), zone);
+  const key = normaliseTitle(existing.title);
+  const contains = { contains: key.split(" ")[0], mode: "insensitive" as const };
+  const [tasks, occurrences] = await Promise.all([
+    db.task.findMany({
+      where: {
+        userId, teamId: null, deletedAt: null, id: { not: existing.id },
+        title: contains, completedAt: { gte: start, lt: end },
+      },
+      select: { title: true },
+      take: 200,
+    }),
+    db.taskOccurrence.findMany({
+      where: {
+        completedAt: { gte: start, lt: end },
+        task: { userId, teamId: null, deletedAt: null, title: contains },
+      },
+      select: { task: { select: { title: true } } },
+      take: 200,
+    }),
+  ]);
+  const titles = [...tasks.map((t) => t.title), ...occurrences.map((o) => o.task.title)];
+  if (titles.some((t) => normaliseTitle(t) === key)) throw errors.conflict(duplicateMessage(existing.title));
+}
 
 function updatedDate(value: string | null | undefined, current: Date | null): Date | null {
   if (value === undefined) return current;
@@ -103,6 +142,13 @@ export async function updateTask(
       data.completionRecordedAt = now;
       data.completionBackdated = false;
     }
+  }
+
+  // A new completion (or a back-dated one) must be the first for this title on that local day.
+  const completedAt = finishAt ?? (state.completes ? now : null);
+  if (completedAt) {
+    // Rows saved before time zones existed have none; UTC is the only honest fallback.
+    await assertNoSameDayDuplicate(userId, existing, completedAt, input.timeZone ?? existing.timeZone ?? "UTC", transaction);
   }
 
   const write = async (tx: Prisma.TransactionClient) => {
