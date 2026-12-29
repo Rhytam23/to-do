@@ -6,7 +6,13 @@
  */
 
 import type { Priority } from "@/types/task";
+import { Temporal } from "@js-temporal/polyfill";
 import { isOverdue } from "./completion";
+
+/** The local calendar day ("YYYY-MM-DD") of an instant in a zone. */
+function dayIn(instant: Date, zone: string): string {
+  return Temporal.Instant.fromEpochMilliseconds(instant.getTime()).toZonedDateTimeISO(zone).toPlainDate().toString();
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -29,6 +35,7 @@ export function suggestPriority(
   task: { dueAt: Date | null; dueHasTime: boolean },
   now: Date,
   dayStart: Date,
+  zone?: string,
 ): PrioritySuggestion | null {
   if (!task.dueAt) return null;
 
@@ -36,9 +43,14 @@ export function suggestPriority(
     return { priority: "high", reason: "High, because it's overdue." };
   }
 
-  // Whole calendar days from today to the due day. Round to absorb daylight-saving hours.
-  const dueDay = new Date(task.dueAt.getFullYear(), task.dueAt.getMonth(), task.dueAt.getDate());
-  const daysLeft = Math.round((dueDay.getTime() - dayStart.getTime()) / DAY_MS);
+  // Whole calendar days from today to the due day. With a zone (the server), days are counted in
+  // the user's zone; without one (the browser), in the browser's own clock.
+  const daysLeft = zone
+    ? Temporal.PlainDate.from(dayIn(task.dueAt, zone)).since(Temporal.PlainDate.from(dayIn(dayStart, zone))).days
+    : Math.round(
+        (new Date(task.dueAt.getFullYear(), task.dueAt.getMonth(), task.dueAt.getDate()).getTime() - dayStart.getTime()) /
+          DAY_MS,
+      );
 
   const when =
     daysLeft <= 0 ? "due today" : daysLeft === 1 ? "due tomorrow" : `due in ${daysLeft} days`;

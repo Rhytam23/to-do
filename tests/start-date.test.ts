@@ -5,6 +5,11 @@ const prismaMock = vi.hoisted(() => {
   const state: { created: Record<string, unknown> | null } = { created: null };
   return {
     state,
+    project: {
+      findFirst: vi.fn(async () => ({ id: "list-work" })),
+      aggregate: vi.fn(async () => ({ _max: { position: 0 } })),
+      create: vi.fn(async () => ({ id: "list-new" })),
+    },
     task: {
       aggregate: vi.fn(async () => ({ _max: { position: null } })),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {

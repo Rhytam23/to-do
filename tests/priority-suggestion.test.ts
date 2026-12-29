@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HIGH_WITHIN_DAYS, MEDIUM_WITHIN_DAYS, suggestPriority } from "@/features/tasks/priority-suggestion";
+import { midnightInZone } from "@/features/recurrence/zoned";
 
 // Local-time fixtures so the tests hold in any timezone. "Today" is 8 Dec 2026.
 const DAY_START = new Date(2026, 11, 8);
@@ -73,4 +74,19 @@ describe("suggestPriority", () => {
     const b = suggestPriority(dateOnly(2026, 12, 12), NOW, DAY_START);
     expect(a).toEqual(b);
   });
+});
+
+describe("suggestPriority in a named zone (server)", () => {
+  // Same instants, three zones: the answer must follow the user's zone, not the machine's clock.
+  for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago", "Asia/Kolkata"]) {
+    it(`counts days in ${zone}`, () => {
+      const dayStart = midnightInZone("2026-12-08", zone);
+      const now = new Date(dayStart.getTime() + 10 * 60 * 60 * 1000);
+      const dueAt = midnightInZone("2026-12-10", zone); // date-only: midnight in the zone
+      expect(suggestPriority({ dueAt, dueHasTime: false }, now, dayStart, zone)).toEqual({
+        priority: "high",
+        reason: "High, because it's due in 2 days.",
+      });
+    });
+  }
 });
