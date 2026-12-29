@@ -26,7 +26,7 @@ function isTyping(el: Element | null): boolean {
  * Quick add: type "Pay rent tomorrow 5pm !high #bills" and press Enter.
  * Press "q" anywhere (outside a field or dialog) to jump here.
  */
-export function QuickAdd({ projectId = null }: Props) {
+export function QuickAdd({ projectId }: Props) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,10 +59,12 @@ export function QuickAdd({ projectId = null }: Props) {
         title: preview.title,
         dueAt: preview.dueAt ? preview.dueAt.toISOString() : null,
         dueHasTime: preview.dueHasTime,
-        priority: preview.priority ?? "medium",
+        // No priority typed: the server suggests one from the due date (issue #146).
+        priority: preview.priority ?? undefined,
         recurrence: preview.recurrence,
         tags: preview.tags,
-        projectId: previewProject?.id ?? projectId ?? null,
+        // Undefined = no list chosen, so the server places the task by its title (issue #146).
+        projectId: previewProject?.id ?? projectId,
       };
       const res = await api<{ task: Task }>("/api/tasks", { method: "POST", body });
       setText("");

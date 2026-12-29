@@ -74,6 +74,8 @@ function TaskViewFromUrl(props: Props) {
 }
 
 function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTag: string | null }) {
+  // Only the Inbox view means "Inbox" for a new task. Other views leave the list to the server (#146).
+  const newTaskList = view === "inbox" ? null : projectId ?? undefined;
   const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY_FILTERS, tag: urlTag ?? "" }));
   const [seenTag, setSeenTag] = useState<string | null>(urlTag);
   if (urlTag !== seenTag) {
@@ -188,13 +190,13 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
           )}
         </div>
         {!isArchived && (
-          <button type="button" className={btnPrimary} onClick={() => openEditor({ defaults: { projectId } })}>
+          <button type="button" className={btnPrimary} onClick={() => openEditor({ defaults: { projectId: newTaskList } })}>
             New task
           </button>
         )}
       </header>
 
-      {view !== "completed" && !isArchived && <QuickAdd projectId={projectId} />}
+      {view !== "completed" && !isArchived && <QuickAdd projectId={newTaskList} />}
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter and sort">
         <input
@@ -285,7 +287,7 @@ function TaskViewBody({ view, title, projectId = null, urlTag }: Props & { urlTa
             description={copy.description}
             action={
               view !== "completed" && !isArchived ? (
-                <button type="button" className={btnPrimary} onClick={() => openEditor({ defaults: { projectId } })}>Create a task</button>
+                <button type="button" className={btnPrimary} onClick={() => openEditor({ defaults: { projectId: newTaskList } })}>Create a task</button>
               ) : undefined
             }
           />

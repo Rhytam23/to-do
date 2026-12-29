@@ -63,7 +63,8 @@ export function draftFrom(target: EditorTarget): Draft {
     startAt: toDateTimeInput(t?.startAt ?? null),
     finishedOn: toDateInput(t?.completedAt ?? null),
     priority: t?.priority ?? d.priority ?? null,
-    projectId: t?.projectId ?? d.projectId ?? "",
+    // New task with no list given: "auto" lets the server place it by title (issue #146).
+    projectId: t ? (t.projectId ?? "") : d.projectId === undefined ? "auto" : (d.projectId ?? ""),
     categoryId: t?.category?.id ?? null,
     tags: t?.tags.join(", ") ?? "",
     recurrence: t?.recurrence ?? "",
@@ -119,7 +120,8 @@ export function TaskEditor({ target, onClose }: Props) {
       timeZone: existing?.timeZone && existing.dueAt === dueAt ? existing.timeZone : Intl.DateTimeFormat().resolvedOptions().timeZone,
       title: draft.title,
       notes: draft.notes,
-      projectId: draft.projectId || null,
+      // "auto" sends nothing, so the server decides the list. An empty choice is Inbox.
+      projectId: draft.projectId === "auto" ? undefined : draft.projectId || null,
       categoryId: draft.categoryId,
       dueAt,
       dueHasTime,
@@ -407,6 +409,7 @@ export function TaskEditor({ target, onClose }: Props) {
           <Field label="List">
             {({ id }) => (
               <select id={id} value={draft.projectId} onChange={(e) => set("projectId", e.target.value)} className={inputClass}>
+                {!existing && <option value="auto">Automatic (from the title)</option>}
                 <option value="">Inbox</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>

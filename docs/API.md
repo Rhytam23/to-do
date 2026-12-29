@@ -51,7 +51,7 @@ Sessions are a random token in an httpOnly cookie. The server stores only its SH
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/tasks` | List tasks. Query: `status`, `projectId` (or `none`), `categoryId`, `q`, `priority`, `tag`, `dueFrom`, `dueTo`, `noDue`, `archived`, `completedSince`, `overdueNow`, `overdueDayStart`, `sort` |
-| POST | `/api/tasks` | Create a task |
+| POST | `/api/tasks` | Create a task. Omitting `projectId` places it in a list inferred from the title (created if missing); `null` means Inbox. Omitting `priority` suggests one from the due date in the sent `timeZone`, otherwise medium (issue #146). |
 | GET | `/api/tasks/:id` | Read one task |
 | PATCH | `/api/tasks/:id` | Update fields, including `completed`, `progress`, `archived`, `checklist`, `tags`, `recurrence` |
 | DELETE | `/api/tasks/:id` | Soft delete (undo with restore) |
