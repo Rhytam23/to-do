@@ -31,6 +31,7 @@ export interface GoogleProfile {
   sub: string;
   email: string;
   emailVerified: boolean;
+  hostedDomain?: string;
   name: string | null;
   /** https URL of the profile photo, or null when Google sends none. */
   avatarUrl: string | null;
@@ -41,6 +42,7 @@ export interface GoogleUserInfo {
   sub: string;
   email?: string;
   email_verified?: boolean;
+  hd?: string;
   name?: string;
   picture?: string;
 }
@@ -48,12 +50,14 @@ export interface GoogleUserInfo {
 /** Maps the userinfo response to our profile. Pure, so it is unit-tested. Throws when there is no email. */
 export function profileFromUserInfo(info: GoogleUserInfo): GoogleProfile {
   if (!info.email) throw new Error("Google account has no email address.");
+  if (!info.sub) throw new Error("Missing Google user id.");
   const name = info.name?.trim() || null;
   const picture = info.picture && info.picture.startsWith("https://") ? info.picture : null;
   return {
     sub: info.sub,
     email: info.email.toLowerCase(),
-    emailVerified: Boolean(info.email_verified),
+    emailVerified: info.email_verified === true,
+    ...(info.hd ? { hostedDomain: info.hd } : {}),
     name,
     avatarUrl: picture,
   };
@@ -81,4 +85,9 @@ export async function fetchGoogleProfile(code: string): Promise<GoogleProfile> {
   if (!infoRes.ok) throw new Error(`Google userinfo failed: ${infoRes.status}`);
   const info = (await infoRes.json()) as GoogleUserInfo;
   return profileFromUserInfo(info);
+}
+
+/** Google may have verified a third-party mailbox only when the account was created. */
+export function googleOwnsMailbox(profile: GoogleProfile): boolean {
+  return profile.emailVerified && (profile.email.endsWith("@gmail.com") || Boolean(profile.hostedDomain));
 }

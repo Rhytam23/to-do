@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useTeamSnapshot } from "@/hooks/use-team-snapshot";
 import { EmptyState } from "@/components/ui/empty-state";
 import { btnSecondary } from "@/components/ui/styles";
+import { InviteLink } from "./invite-link";
 import { TeamRoster } from "./team-roster";
 import { TeamRoadmap } from "./team-roadmap";
 import { TeamTasks } from "./team-tasks";
@@ -73,6 +74,7 @@ function TeamPage({ teamId, page, setPage }: { teamId: string; page: number; set
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
         <div className="space-y-6">
+          {isLead && <InviteLink teamId={teamId} link={snapshot.inviteLink} reload={reload} />}
           <TeamRoster
             teamId={teamId}
             members={snapshot.members}

@@ -4,7 +4,7 @@ import { errors } from "@/lib/errors";
 import { DUMMY_HASH, hashPassword, verifyPassword } from "@/lib/password";
 import { hashToken, newToken } from "@/lib/session";
 import { mailer } from "@/lib/mailer";
-import { appUrl, type GoogleProfile } from "@/lib/google";
+import { appUrl, googleOwnsMailbox, type GoogleProfile } from "@/lib/google";
 
 const RESET_TTL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -59,23 +59,26 @@ export async function signInWithGoogle(profile: GoogleProfile): Promise<AuthUser
 
   const byEmail = await prisma.user.findUnique({
     where: { email: profile.email },
-    select: { id: true, passwordHash: true },
+    select: { id: true, passwordHash: true, googleId: true },
   });
   if (byEmail) {
     // Never attach Google to a password account: without email verification (see #30) the password
     // may belong to whoever created it, not to the Google account owner.
-    if (byEmail.passwordHash) {
+    if (byEmail.passwordHash || byEmail.googleId) {
       throw errors.conflict("An account with this email already exists. Sign in with your password instead.");
     }
     // Only link an existing account when Google has verified the address.
-    if (!profile.emailVerified) {
+    if (!googleOwnsMailbox(profile)) {
       throw errors.conflict("Verify your Google email address, or log in with your password.");
     }
     return storeGoogleProfile(byEmail.id, profile, { googleId: profile.sub });
   }
 
   return prisma.user.create({
-    data: { email: profile.email, name: profile.name, googleId: profile.sub, avatarUrl: profile.avatarUrl },
+    data: {
+      email: profile.email, name: profile.name, googleId: profile.sub, avatarUrl: profile.avatarUrl,
+      ...(googleOwnsMailbox(profile) ? { emailVerifiedAt: new Date() } : {}),
+    },
     select,
   });
 }
@@ -89,11 +92,14 @@ async function storeGoogleProfile(
   profile: GoogleProfile,
   extra: { googleId?: string },
 ): Promise<AuthUser> {
-  const current = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+  const current = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true, emailVerifiedAt: true } });
+  const verify = current && !current.emailVerifiedAt && current.email === profile.email && googleOwnsMailbox(profile)
+    ? { emailVerifiedAt: new Date(), verificationHash: null, verificationExpiresAt: null }
+    : {};
   const fillName = !current?.name?.trim() && profile.name ? { name: profile.name } : {};
   return prisma.user.update({
     where: { id: userId },
-    data: { ...extra, ...fillName, avatarUrl: profile.avatarUrl },
+    data: { ...extra, ...verify, ...fillName, avatarUrl: profile.avatarUrl },
     select: { id: true, email: true, name: true },
   });
 }

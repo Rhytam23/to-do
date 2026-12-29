@@ -103,3 +103,9 @@ Migration 20261228120000_schedule_history adds Task.timeZone and TaskOccurrence 
 Migration 20261228110000_reminder_leases adds an expiring three-minute lease and due index. Only the matching lease may mark its batch delivered.
 Migration 20261228100000_invitation_verification adds nullable email verification time and a short-lived challenge digest and expiry. Existing accounts confirm their mailbox when opening invitations. Configure Resend before rollout.
 Migration 20261228090000_consistent_progress repairs completed rows below 100% and reopens inconsistent 100% rows with no finish time at 0%. Reimporting an open row preserves unfinished work.
+
+## Shareable team links
+
+Migration 20261229090000_team_links adds TeamInviteLink and TeamJoinRequest. A team has at most one link. Only the SHA-256 digest of its 32 random bytes is stored. The link expires after seven days. Revoking or replacing it deletes its requests without changing memberships. Expiry blocks new requests and approvals. Expired rows remain until replacement or deletion. Requests are unique by link and account. An approved or declined request cannot be submitted again for that link. Deleting a user removes their requests.
+
+Google sign-in can populate the existing User.emailVerifiedAt for a matching, verified Gmail or Google Workspace mailbox. A password account is never automatically attached to a Google account.

@@ -17,3 +17,5 @@ Run node scripts/check-workspace.mjs after building with Chrome installed. It st
 ## Release
 
 Include check results, browser screenshots for UI changes and anything unverified in the PR. External mail, Google OAuth, drag-and-drop and deployment configuration still need environment-specific checks. See DEPLOYMENT.md for smoke checks.
+
+The workspace check also opens a share link in a third browser profile, completes signup, tests access before and after lead approval, and checks expiry, duplicate requests and revocation. Google redirect and mailbox rules use test doubles in Vitest. Use a real Google account only for a separate manual check on a registered OAuth origin.

@@ -37,6 +37,7 @@ model User {
   categories         Category[]
   checkpoints        TaskCheckpoint[]
   teamMemberships    TeamMembership[]
+  teamJoinRequests   TeamJoinRequest[]
   teamInvitations    TeamInvitation[] @relation("InvitedUser")
   sentInvitations    TeamInvitation[] @relation("InvitedBy")
   assignedTasks      Task[]           @relation("AssignedTasks")
@@ -174,8 +175,31 @@ model Team {
 
   memberships TeamMembership[]
   invitations TeamInvitation[]
+  inviteLink  TeamInviteLink?
   phases      TeamPhase[]
   tasks       Task[]
+}
+
+model TeamInviteLink {
+  id        String   @id @default(cuid())
+  teamId    String   @unique
+  tokenHash String   @unique
+  expiresAt DateTime
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  requests  TeamJoinRequest[]
+}
+
+model TeamJoinRequest {
+  id        String   @id @default(cuid())
+  linkId    String
+  userId    String
+  createdAt DateTime @default(now())
+  status    String   @default("pending") // pending | approved | declined
+  link      TeamInviteLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([linkId, userId])
+  @@index([userId])
 }
 
 model TeamMembership {

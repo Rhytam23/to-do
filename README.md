@@ -13,7 +13,7 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Prisma and PostgreSQL
 - **Search, filter and sort** by title, notes, priority, tag, due date and list. `/` searches.
 - **Undo** for deletes and completions.
 - **Reminders** appear in the app or through scheduled email when configured.
-- **Teams** is the default workspace. Verify your email in the invitation panel, join teams, assign tasks and follow roadmap phases.
+- **Teams** is the default workspace. Leads can share a seven-day invitation link and approve requests. Members can join through Google or password sign-in, manage tasks and follow roadmap phases.
 - **Calendar and analytics:** a planning calendar with task links, and weekly and monthly completion targets.
 - **CSV and Excel import** with column mapping and duplicate handling.
 - **Accounts:** email and password, or Google sign-in when configured. Password resets use single-use links delivered through Resend.
@@ -102,3 +102,10 @@ Read [STARTUP.md](STARTUP.md) for the rules and [CONTRIBUTING.md](CONTRIBUTING.m
 ## Deploying
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Apply database migrations before you deploy code that needs them.
+
+## Invite teammates without sending email
+
+1. Open a team as a lead, choose **Create invite link**, then **Copy link** before leaving the page. Share it privately.
+2. Recipients open the link, sign in or create an account in the same tab, and select **Request to join**.
+3. In **Join requests**, confirm each person's identity before choosing **Approve** or **Decline**. Check unverified addresses with the person directly. Members can see each other's email addresses.
+4. Approved users open **Teams** or choose **Check status** on the invitation page. Revoking a link cancels pending requests. Existing members keep their access.
