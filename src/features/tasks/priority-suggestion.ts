@@ -21,8 +21,16 @@ export const HIGH_WITHIN_DAYS = 2;
 /** Due within this many days suggests medium. Later than this suggests low. */
 export const MEDIUM_WITHIN_DAYS = 7;
 
+/**
+ * Rule strengths, between 0 and 1. These are fixed, not probabilities. Overdue is the strongest
+ * signal; a task due far away is the weakest.
+ */
+export const PRIORITY_CONFIDENCE = { overdue: 0.9, high: 0.7, medium: 0.6, low: 0.5 } as const;
+
 export interface PrioritySuggestion {
   priority: Priority;
+  /** Rule strength, 0 to 1. Not a probability. */
+  confidence: number;
   /** Shown to the user, for example "High, because it's due in 2 days." */
   reason: string;
 }
@@ -40,7 +48,7 @@ export function suggestPriority(
   if (!task.dueAt) return null;
 
   if (isOverdue({ dueAt: task.dueAt, dueHasTime: task.dueHasTime, completedAt: null }, now, dayStart)) {
-    return { priority: "high", reason: "High, because it's overdue." };
+    return { priority: "high", confidence: PRIORITY_CONFIDENCE.overdue, reason: "High, because it's overdue." };
   }
 
   // Whole calendar days from today to the due day. With a zone (the server), days are counted in
@@ -55,7 +63,9 @@ export function suggestPriority(
   const when =
     daysLeft <= 0 ? "due today" : daysLeft === 1 ? "due tomorrow" : `due in ${daysLeft} days`;
 
-  if (daysLeft <= HIGH_WITHIN_DAYS) return { priority: "high", reason: `High, because it's ${when}.` };
-  if (daysLeft <= MEDIUM_WITHIN_DAYS) return { priority: "medium", reason: `Medium, because it's ${when}.` };
-  return { priority: "low", reason: `Low, because it's ${when}.` };
+  if (daysLeft <= HIGH_WITHIN_DAYS)
+    return { priority: "high", confidence: PRIORITY_CONFIDENCE.high, reason: `High, because it's ${when}.` };
+  if (daysLeft <= MEDIUM_WITHIN_DAYS)
+    return { priority: "medium", confidence: PRIORITY_CONFIDENCE.medium, reason: `Medium, because it's ${when}.` };
+  return { priority: "low", confidence: PRIORITY_CONFIDENCE.low, reason: `Low, because it's ${when}.` };
 }
